@@ -69,12 +69,31 @@ Conditional follow-ups:
 - Fixed outline or approved image pages: preserve it; ask only about actual gaps
   within scope, not permission to repeat already approved creative decisions.
 
+## Production rules at kickoff
+
+Before authoring pages or commissioning visuals, capture the following in the
+existing project brief and design planning notes. Carry the same rules into the
+first handoff to every author, including a delegated agent. Use the user's
+answers, the selected route and template rules, and choices the user delegated.
+Ask only about unresolved choices that materially affect the result.
+
+| Rule | Agree before production |
+|---|---|
+| Layout freedom | Record which template or reference requirements are fixed and where the author can choose the composition. For a newly designed teaching deck, give the cover one visual focus and each body page one teaching question. Give the primary figure enough space for its labels and move supporting explanations to speaker notes. |
+| Figure sources and editability | Inventory the supplied material and prioritize suitable original scientific figures. Preserve their axes, units, legends and source. For gaps, build quantitative plots from traceable data and label original mechanism or concept diagrams as schematics. Specify which new illustrations must remain editable as individual PowerPoint objects. Set figure slots and label sizes for the projected slide. |
+| Readability and pagination | Set shared title, body and figure-label type sizes, spacing and the deck-wide pagination contract. Leave room for wrapping. Visible text, including labels in groups, must never overlap other text. Keep strokes and dividers clear of lettering. If content exceeds its area, shorten it, change the composition, or split the page. |
+| Proof and acceptance | For a new layout or a new editable illustration technique, check one representative content page at the intended display size before making the remaining pages. Use a PowerPoint render when available. Resolve font, wrapping, overlap and object-editability issues there before reusing the approach. Review the finished deck against the same rules. |
+
+Summarize the decisions once. Record later user changes in the same brief so
+they apply consistently to the affected pages. The representative page is an
+authoring check and needs user approval only when the task calls for it.
+
 ## Internal orchestration and handoffs
 
 1. **Intake:** inspect available sources, fill the brief and resolve material
    ambiguities. No generation while outcome, evidence acquisition or relevant
-   fidelity boundaries are unresolved. State the agreed brief once; no repeated
-   confirmation of explicit answers.
+   fidelity boundaries are unresolved. Record and share the production rules
+   at kickoff. State the agreed brief once and reuse explicit answers.
 2. **Evidence preparation:** route to supplied-source extraction, authorized
    topic research, or both. Reuse `source_map`, paper intake and figure manifests.
    Record source locations and distinguish reported findings, synthesis and
@@ -96,7 +115,9 @@ Conditional follow-ups:
    citations, original-figure fidelity, information density, timing plausibility,
    native editability, alignment, overlap and consistent pagination. Content
    failures return to evidence/planning; visual failures return to rendering.
-   A brief or catalog marked complete cannot waive visual QA.
+   Use the shared text-layout check and inspect the full-size slide renders for
+   wrapping, visible text overlap and strokes across labels. Record the page
+   and location of any failure and recheck the affected render after correction.
 
 The machine brief uses grouped free-text fields `academic_goal`, `talk_timing`,
 `style_intent`, `content_boundaries`, plus `audience`, `source_policy`, conditional

@@ -20,6 +20,9 @@ the evidence-aware brief, conditional research/file questions and handoffs into
 existing source maps and deck plans. Resolve those contextual requirements even
 when `clarify next` reports `ready_for_summary`; that status covers only the
 option catalog. Storytelling is shared planning, independent of visual templates.
+Record the [production rules at kickoff](../references/academic-orchestration.md#production-rules-at-kickoff)
+in that same brief for academic and teaching decks. Pass them with the task
+before a delegated author starts producing pages or visuals.
 
 For new presentations on a host that supports PowerPoint capture, include
 `--offer-recording` with `clarify init`. After the main PPT decisions, use

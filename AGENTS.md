@@ -1,5 +1,12 @@
 # EasySlides project rules
 
+## Production rules at kickoff (mandatory)
+
+For new or substantially redesigned academic and teaching decks, record the
+[production rules at kickoff](references/academic-orchestration.md#production-rules-at-kickoff)
+before authoring pages or commissioning visuals. Include the agreed rules in
+the initial handoff to any delegated author. Use the same rules for final QA.
+
 ## Official template policy (mandatory)
 
 The official academic PPT template set is exactly these eight canonical IDs:
