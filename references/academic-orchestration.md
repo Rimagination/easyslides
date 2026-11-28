@@ -79,10 +79,11 @@ Ask only about unresolved choices that materially affect the result.
 
 | Rule | Agree before production |
 |---|---|
+| Information density | Plan for high information density on academic and teaching body slides in both template layout modes. Before choosing a composition, identify each page's question, supported claim, main evidence, and what the audience will learn from their combination. Preserve the comparisons, mechanisms, units, and limits needed to understand the claim. |
 | Layout freedom | Record which template or reference requirements are fixed and where the author can choose the composition. For a newly designed teaching deck, give the cover one visual focus and each body page one teaching question. Give the primary figure enough space for its labels and move supporting explanations to speaker notes. |
 | Figure sources and editability | Inventory the supplied material and prioritize suitable original scientific figures. Preserve their axes, units, legends and source. For gaps, build quantitative plots from traceable data and label original mechanism or concept diagrams as schematics. Specify which new illustrations must remain editable as individual PowerPoint objects. Set figure slots and label sizes for the projected slide. |
 | Readability and pagination | Set shared title, body and figure-label type sizes, spacing and the deck-wide pagination contract. Leave room for wrapping. Visible text, including labels in groups, must never overlap other text. Keep strokes and dividers clear of lettering. If content exceeds its area, shorten it, change the composition, or split the page. |
-| Proof and acceptance | For a new layout or a new editable illustration technique, check one representative content page at the intended display size before making the remaining pages. Use a PowerPoint render when available. Resolve font, wrapping, overlap and object-editability issues there before reusing the approach. Review the finished deck against the same rules. |
+| Proof and acceptance | For a new layout or editable illustration technique, test a representative page with substantial evidence at the intended display size before making the remaining pages. Use a PowerPoint render when available. Check that the evidence and its relationship are readable, then resolve font, wrapping, overlap, and object-editability issues. Review the finished deck against the same rules. |
 
 Summarize the decisions once. Record later user changes in the same brief so
 they apply consistently to the affected pages. The representative page is an
@@ -105,8 +106,11 @@ authoring check and needs user approval only when the task calls for it.
    distinguish hypotheses from results. SCQA is optional, not a universal outline.
 4. **Page planning:** use the existing `deck_plan.json` and content/design plans.
    Each content page records its question, claim, source-located evidence,
-   contribution to the audience goal and approximate speaking time. Account for
-   transitions and Q&A separately; split main and backup pages when agreed.
+   specific information gain, and approximate speaking time. Choose the
+   layout after identifying what the figure and accompanying text each convey.
+   Keep the evidence and relationships required to follow the claim on screen.
+   Account for transitions and Q&A separately and split main and backup pages
+   when agreed.
 5. **Visual production:** select the permitted template after the content need is
    understood, respecting a template already selected by the user. Follow the
    locked route. ImageGen receives actual reference images; the approved complete
@@ -115,6 +119,8 @@ authoring check and needs user approval only when the task calls for it.
    citations, original-figure fidelity, information density, timing plausibility,
    native editability, alignment, overlap and consistent pagination. Content
    failures return to evidence/planning; visual failures return to rendering.
+   Judge density against the page's planned information gain in the final
+   render. Count each fact once across the title, figure, and body text.
    Use the shared text-layout check and inspect the full-size slide renders for
    wrapping, visible text overlap and strokes across labels. Record the page
    and location of any failure and recheck the affected render after correction.
