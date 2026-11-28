@@ -195,6 +195,28 @@ fit each page's material; color, badges or decorative rules alone do not make
 a different layout. Maintain information density and the selected template's
 identity rather than forcing a fixed quota of arrangements.
 
+## Free body layout
+
+For native `academic_general` decks whose confirmed `body_layout_mode` is
+`free_body`, use the existing scientific composition shell. A page may use a
+registered `composition` or provide a custom `body_svg` path. The path is
+relative to `deck_plan.json`. Use `layout_id: "scientific_composition"` and
+the usual header `slot_payload`, `page_brief`, `evidence_sources` and notes.
+
+Author the body as an SVG with `viewBox="0 0 1280 720"`. Use the deck's chosen
+colors and the template's text hierarchy inside the region bounded by x=64–1216
+and y=200–660. Place local source figures with SVG image elements, whose paths
+are relative to the body SVG. Use native-capable shapes, text, and logical
+groups for original diagrams. Put style or transform attributes on the body
+elements or a group. Give their IDs unique names that avoid template IDs.
+The renderer supplies the page chrome and the physical page number.
+
+Prioritize suitable figures from the supplied material and retain their units,
+legends, and citations. Use the existing kickoff rules for a representative
+page, then inspect the final PowerPoint renders for overlap, readable labels,
+and the original figures' integrity. The existing export and review commands
+below apply to both registered and free compositions.
+
 ## Render and review
 
 ```powershell

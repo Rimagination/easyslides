@@ -103,6 +103,10 @@ or classroom task. Review relevance, readable figure size and reuse on the
 final renders before delivery, including when revising an existing deck.
 Other explicitly selected templates retain their
 own registered body contracts.
+For `academic_general` with `body_layout_mode: free_body`, use the
+[free body contract](references/scientific-composition.md#free-body-layout)
+when the content needs a custom arrangement. Keep the template shell and
+verify a representative slide before applying the arrangement to more pages.
 The composer owns geometry and the normal SVG/DrawingML exporter owns output.
 Do not substitute text-slot filling for content planning. For expert audiences,
 use supported judgments and complementary evidence rather than reading guides,

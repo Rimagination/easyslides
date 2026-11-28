@@ -28,11 +28,13 @@ class ClarificationGateTests(unittest.TestCase):
         )
 
         self.assertEqual(request["status"], "needs_confirmation")
-        self.assertEqual(request["pending_question_ids"], ["theme_palette", "theme_image_source", "presentation_identity", "page_budget", "canvas_format"])
+        self.assertEqual(request["pending_question_ids"], ["theme_palette", "theme_image_source", "body_layout_mode",
+                                                          "presentation_identity", "page_budget", "canvas_format"])
         self.assertEqual(len(request["questions"]), 3)
 
         request = answer_clarification_request(request, {"page_budget": "standard", "canvas_format": "16:9",
-            "theme_palette": "academic_green", "theme_image_source": "template_assets", "presentation_identity": "材料已检查；汇报人和学校用户明确省略。"})
+            "theme_palette": "academic_green", "theme_image_source": "template_assets", "body_layout_mode": "free_body",
+            "presentation_identity": "材料已检查；汇报人和学校用户明确省略。"})
 
         self.assertEqual(request["status"], "confirmed")
         self.assertEqual(request["pending_question_ids"], [])
@@ -45,7 +47,8 @@ class ClarificationGateTests(unittest.TestCase):
         request = build_clarification_request(
             "new_deck",
             known={"production_scheme": "direct_editable", "purpose": "defense", "audience": "peers", "story_policy": "restructure",
-                   "theme_palette": "academic_blue", "theme_image_source": "template_assets", "presentation_identity": "已检查材料，身份字段用户明确省略。"},
+                   "theme_palette": "academic_blue", "theme_image_source": "template_assets", "body_layout_mode": "template_layouts",
+                   "presentation_identity": "已检查材料，身份字段用户明确省略。"},
         )
 
         self.assertEqual([item["id"] for item in request["questions"]], ["page_budget", "canvas_format"])
@@ -68,7 +71,7 @@ class ClarificationGateTests(unittest.TestCase):
             "production_scheme": "direct_editable", "purpose": "defense", "audience": "peers",
             "story_policy": "restructure", "theme_palette": "academic_green",
             "theme_image_source": "template_assets", "presentation_identity": "用户明确省略署名。",
-            "page_budget": "standard",
+            "page_budget": "standard", "body_layout_mode": "template_layouts",
         }
         for mode, choice, wording in (("replay", "record", "成稿回放"), ("live", "live", "实时录制")):
             with self.subTest(mode=mode):
@@ -98,7 +101,7 @@ class ClarificationGateTests(unittest.TestCase):
             for answers in (
                 {"production_scheme": "direct_editable", "purpose": "defense", "audience": "peers", "story_policy": "restructure"},
                 {"page_budget": "standard", "canvas_format": "16:9", "theme_palette": "academic_blue",
-                 "theme_image_source": "template_assets",
+                 "theme_image_source": "template_assets", "body_layout_mode": "template_layouts",
                  "presentation_identity": "材料已检查；身份字段用户明确省略。"},
             ):
                 request = answer_clarification_request(request, answers)

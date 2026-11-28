@@ -339,6 +339,14 @@ THEME_IMAGE_QUESTION = _question(
         _option("generate_new", "单独生成主题图", "根据本次汇报主题定制无文字主题图；会增加生图耗时和用量，具体另行说明。"),
     ], "template_assets", "主题图用于封面、目录、章标题裁剪和结尾；推荐项不自动选定，用户提供的图片优先。",
 )
+BODY_LAYOUT_QUESTION = _question(
+    "body_layout_mode", "body_layout_mode", "你希望正文多大程度沿用模板？",
+    [
+        _option("template_layouts", "按模板现有版式排", "从模板已有的图文、对照和流程版式里选，适合有固定格式要求的汇报。"),
+        _option("free_body", "保留模板风格，正文自由排", "沿用封面、页眉、配色、字号和页码，正文可按内容重排，例如放大主图或把多幅示意并列。"),
+    ], "template_layouts", "提前确定正文可调整的范围。",
+)
+BODY_LAYOUT_MODES = {option["id"] for option in BODY_LAYOUT_QUESTION["options"]}
 ACADEMIC_PAPER_THEME_PREVIEW = (
     Path(__file__).resolve().parents[1]
     / "templates/layouts/academic_general/assets/theme_palette_preview.png"
@@ -357,6 +365,18 @@ def require_production_decisions(decisions: dict[str, Any], *, expected_scheme: 
     if scheme != "direct_editable" and decisions.get("reconstruction_mode") not in RECONSTRUCTION_MODES:
         raise ClarificationError("explicit reconstruction_mode is required before image reconstruction")
     return decisions
+
+
+def planned_body_layout_mode(plan: dict[str, Any]) -> str | None:
+    """Read the same layout decision from academic or general deck plans."""
+    brief = plan.get("academic_brief")
+    academic_mode = brief.get("body_layout_mode") if isinstance(brief, dict) else None
+    mode = plan.get("body_layout_mode", academic_mode)
+    if academic_mode is not None and mode != academic_mode:
+        raise ClarificationError("body_layout_mode conflicts with academic_brief.body_layout_mode")
+    if mode is not None and (not isinstance(mode, str) or mode not in BODY_LAYOUT_MODES):
+        raise ClarificationError("invalid body_layout_mode")
+    return mode
 
 
 def canonical_route(route: str) -> str:
@@ -447,6 +467,8 @@ def _add_native_template_dependencies(request: dict[str, Any]) -> None:
                 and decisions["theme_image_source"] not in THEME_IMAGE_SOURCES):
             raise ClarificationError("unknown theme_image_source")
         questions.append(copy.deepcopy(THEME_IMAGE_QUESTION))
+    if request.get("body_layout_intake") and scheme == "direct_editable":
+        questions.append(copy.deepcopy(BODY_LAYOUT_QUESTION))
     questions.append(_brief_question(
         "presentation_identity",
         "检查材料与对话中的学科、汇报人、汇报人学校和日期，记录来源；不要采用论文作者单位。"
@@ -508,7 +530,8 @@ def _unanswered_ids(request: dict[str, Any]) -> list[str]:
 
 
 def _question_priority(request: dict[str, Any]) -> list[str]:
-    first = ['production_scheme', 'reconstruction_mode', 'theme_palette', 'theme_image_source', 'presentation_identity']
+    first = ['production_scheme', 'reconstruction_mode', 'theme_palette', 'theme_image_source',
+             'body_layout_mode', 'presentation_identity']
     if request.get('academic_intake'):
         return first + ['academic_goal', 'source_policy', 'material_inventory', 'research_scope',
                         'audience', 'talk_timing', 'style_intent', 'content_boundaries']
@@ -558,6 +581,7 @@ def build_clarification_request(
 ) -> dict[str, Any]:
     canonical = canonical_route(route)
     known_fields = known or {}
+    planned_body_layout_mode(known_fields)
     if "production_scheme" in known_fields and known_fields["production_scheme"] not in PRODUCTION_SCHEMES:
         raise ClarificationError("invalid production_scheme")
     if "reconstruction_mode" in known_fields and known_fields["reconstruction_mode"] not in RECONSTRUCTION_MODES:
@@ -601,6 +625,7 @@ def build_clarification_request(
         "academic_intake": academic,
         "native_template_intake": canonical in {"new_deck", "paper_deck", "template_fill"},
         "theme_image_intake": canonical in {"new_deck", "paper_deck", "template_fill"},
+        "body_layout_intake": canonical in {"new_deck", "paper_deck"},
     }
     if recording_intake:
         request["recording_intake"] = recording_mode
@@ -681,6 +706,10 @@ def validate_clarification_request(request: dict[str, Any]) -> dict[str, Any]:
 
     unanswered = [question_id for question_id in ordered_ids if question_id not in answers]
     status = request.get("status")
+    try:
+        planned_body_layout_mode(request.get("decisions", {}))
+    except ClarificationError as exc:
+        issues.append({"code": "BODY-LAYOUT-CHOICE-INVALID", "message": str(exc)})
     if (request.get("theme_confirmation_required")
             and not _valid_academic_paper_theme(request.get("decisions", {}).get("theme_palette"))
             and "theme_palette" not in unanswered):

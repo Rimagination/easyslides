@@ -118,6 +118,12 @@ theme image (`user_provided` and `theme_image_path`). Generate only after the
 topic is understood; save the output path and reuse it across page crops.
 Do not silently fall back to the library after a custom image was requested.
 
+For new native decks using `academic_general`, `clarify next` then offers the
+choice between the template's existing layouts and free body composition with
+the same template style. Describe both outcomes in terms of the visible deck.
+Record an explicit choice as `body_layout_mode` via `--known-json` to skip the
+popup. See the [choice and handoff](../../workflows/clarification-gate.md#native-body-layout-choice).
+
 For this template, `presentation_identity` is a source-inspection task covering
 discipline, presenter, presenter institution and date. Read materials first,
 ask only about missing/conflicting fields, and record facts with sources or

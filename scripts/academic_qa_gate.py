@@ -302,6 +302,11 @@ def _layout_run_issues(
             previous = ""
             run = 0
             continue
+        if slide.get("body_svg"):
+            # The shared shell does not identify a custom SVG's composition.
+            previous = ""
+            run = 0
+            continue
         layout = _composition_identity(slide)
         if layout and layout == previous:
             run += 1

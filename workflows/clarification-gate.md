@@ -124,10 +124,30 @@ Never use paper authors' affiliations as presenter identity. Match the existing
 discipline assets and supplied or reviewed ScanSci emblem. Read
 `references/default-academic-template.md` before native planning.
 
-Sequence: production choice → native default → color → theme-image choice → source-located identity
-and material inspection plus necessary follow-ups → evidence and production.
+Sequence: production choice → native default → color → theme-image choice →
+applicable body layout choice → source-located identity and material inspection
+plus necessary follow-ups → evidence and production.
 Read-only inspection may happen before questions. Do not repeat intake on edits
 or reopen an approved task because a default changed.
+
+## Native body layout choice
+
+For a new presentation on the native editable route with `academic_general`,
+ask once when the user has yet to specify how closely the body should follow
+the template. Describe the two visible outcomes in the native popup.
+
+> **你希望正文多大程度沿用模板？**
+> 1. **按模板现有版式排**。从模板已有的图文、对照和流程版式里选，适合有固定格式要求的汇报。
+> 2. **保留模板风格，正文自由排**。沿用封面、页眉、配色、字号和页码，正文可按内容重排，例如放大主图或把多幅示意并列。
+
+Record `body_layout_mode` as `template_layouts` or `free_body`. When the
+conversation already establishes the choice, seed it through `--known-json`
+and proceed. If the user needs a visual explanation, show existing examples
+when available. Preserve the decision in `academic_brief` for academic plans
+or at the top level of other deck plans. Include it in the initial authoring
+handoff and use the [free body contract](../references/scientific-composition.md#free-body-layout)
+when the user chooses that scope. The other templates and existing approved
+tasks keep their applicable intake and layout rules.
 
 ## Mandatory reconstruction-mode choice
 

@@ -5,6 +5,8 @@ from pathlib import Path
 import tempfile
 from xml.etree import ElementTree as ET
 
+import pytest
+
 from scripts.body_variant_adapter import validate_body_variant_payload
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -390,3 +392,49 @@ def test_auto_layout_requires_evidence_for_the_requested_task():
     plan = plan_fixture()
     plan['slides'][0]['composition'] = {'kind': 'auto', 'reading_task': 'merge_data', 'rows': [['25', '30']]}
     assert {issue['code'] for issue in validate_academic_authoring(plan)} == {'NATIVE-COMPOSITION'}
+
+
+def test_free_body_keeps_the_template_shell_and_exports_native_content(tmp_path):
+    from PIL import Image
+    from scripts.semantic_template_renderer import SemanticTemplateError, render_deck
+    from scripts.svg_to_pptx.drawingml_converter import convert_svg_to_slide_shapes
+
+    plan = plan_fixture()
+    slide = plan['slides'][0]
+    slide.pop('composition')
+    slide.update(layout_id='scientific_composition', body_svg='figures/body.svg',
+                 slot_payload={'CHAPTER_LABEL': '机制', 'PAGE_TITLE': '正文构图示例',
+                               'KEY_MESSAGE': '在图中比较两条路径'})
+    figures = tmp_path / 'figures'
+    figures.mkdir()
+    Image.new('RGB', (120, 80)).save(figures / 'original.png')
+    (figures / 'body.svg').write_text('''
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
+  <g id="mechanism" data-easyslides-instance="mechanism">
+    <path d="M 120 300 L 240 360 L 360 300" fill="none" stroke="#102F4A"/>
+    <text x="120" y="400" font-size="24">横向机制对照</text>
+  </g>
+  <image href="original.png" x="560" y="260" width="240" height="160"/>
+</svg>''', encoding='utf-8')
+    plan_path = tmp_path / 'deck_plan.json'
+    output = tmp_path / 'svg_output'
+    plan_path.write_text(json.dumps(plan), encoding='utf-8')
+    with pytest.raises(SemanticTemplateError, match='free_body'):
+        render_deck(TEMPLATE, plan_path, output)
+    plan['academic_brief']['body_layout_mode'] = 'free_body'
+    plan_path.write_text(json.dumps(plan), encoding='utf-8')
+    assignment = render_deck(TEMPLATE, plan_path, output)['assignments'][0]
+    assert assignment['composition_kind'] == 'free_body'
+    path = output / assignment['svg']
+    root = ET.parse(path).getroot()
+    ns = {'s': 'http://www.w3.org/2000/svg'}
+    assert root.find('s:rect[@id="header-base"]', ns) is not None
+    assert root.find('s:path[@id="page-number-badge"]', ns) is not None
+    body = root.find('s:g[@id="scientific-body"]', ns)
+    assert (output / body.find('s:image', ns).get('href')).is_file()
+    xml, _, _, _ = convert_svg_to_slide_shapes(path)
+    assert '横向机制对照' in xml and 'a:custGeom' in xml
+    slide['role'] = 'cover'
+    plan_path.write_text(json.dumps(plan), encoding='utf-8')
+    with pytest.raises(SemanticTemplateError, match='content slides only'):
+        render_deck(TEMPLATE, plan_path, output)

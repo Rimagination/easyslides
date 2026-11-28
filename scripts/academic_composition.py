@@ -630,7 +630,9 @@ def validate_academic_authoring(plan: dict) -> list[dict]:
         issues.append(dict(code=code, severity=severity, message=message, path=path))
     source_map = plan.get('source_map', [])
     source_ids = {str(x.get('id')) for x in source_map if isinstance(x, dict)} if isinstance(source_map, list) else set(source_map)
-    source_policy = (plan.get('academic_brief') or {}).get('source_policy')
+    academic_brief = plan.get('academic_brief') or {}
+    source_policy = academic_brief.get('source_policy')
+    body_layout_mode = plan.get('body_layout_mode', academic_brief.get('body_layout_mode'))
     if source_policy not in {'supplied_only','research','hybrid'}:
         fail('NATIVE-SOURCE-POLICY', 'Resolve evidence scope with the user; do not invent permission or supplied-only constraints', 'academic_brief.source_policy')
     recent = []
@@ -654,6 +656,14 @@ def validate_academic_authoring(plan: dict) -> list[dict]:
             hint = re.sub(r'\W', '', ''.join(_copy_text(payload.get(key))))
             if len(title) >= 8 and title == hint:
                 fail('NATIVE-REPEATED-COPY', 'Page title and hint must add complementary information', f'{loc}.slot_payload.{key}')
+        refs = {x.get('source_id') for x in slide.get('evidence_sources', []) if isinstance(x, dict)}
+        if 'body_svg' in slide:
+            if body_layout_mode != 'free_body':
+                fail('NATIVE-BODY-LAYOUT', 'body_svg requires the free_body layout choice', f'{loc}.body_svg')
+            if not refs or not refs <= source_ids:
+                fail('NATIVE-EVIDENCE', 'Free body figures need resolvable source references', f'{loc}.evidence_sources')
+            recent.clear()
+            continue
         if not isinstance(composition, dict):
             if not payload.get('FIGURE') and not str(slide.get('layout_id','')).endswith('result_table'):
                 fail('NATIVE-SCIENTIFIC-VISUAL', 'Provide scientific evidence, a model/analysis diagram or a visual comparison; prose/arrow lists do not suffice', loc)
@@ -674,7 +684,6 @@ def validate_academic_authoring(plan: dict) -> list[dict]:
         recent.append((kind, placement))
         if len(recent) >= 3 and len(set(recent[-3:])) == 1:
             fail('NATIVE-LAYOUT-REPETITION', 'Three consecutive identical compositions require re-planning the visual argument', loc)
-        refs = {x.get('source_id') for x in slide.get('evidence_sources', []) if isinstance(x, dict)}
         if not refs or not refs <= source_ids:
             fail('NATIVE-EVIDENCE', 'Page claims and explanatory diagrams need resolvable source references', f'{loc}.evidence_sources')
         figures = composition.get('figures') or []

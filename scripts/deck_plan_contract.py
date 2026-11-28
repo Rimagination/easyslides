@@ -23,14 +23,14 @@ try:
     from scripts.body_variant_adapter import validate_deck_body_variants
     from scripts.component_plan_builder import build_component_plan
     from scripts.component_plan_contract import validate_component_plan
-    from scripts.clarification_gate import ClarificationError, require_confirmed
+    from scripts.clarification_gate import ClarificationError, planned_body_layout_mode, require_confirmed
     from scripts.deck_execution_lock import build_deck_execution_lock
     from scripts.scenario_profiles import load_profiles, validate_profiles
 except ModuleNotFoundError:  # pragma: no cover - supports direct script execution
     from body_variant_adapter import validate_deck_body_variants
     from component_plan_builder import build_component_plan
     from component_plan_contract import validate_component_plan
-    from clarification_gate import ClarificationError, require_confirmed
+    from clarification_gate import ClarificationError, planned_body_layout_mode, require_confirmed
     from deck_execution_lock import build_deck_execution_lock
     from scenario_profiles import load_profiles, validate_profiles
 
@@ -349,6 +349,20 @@ def validate_deck_plan_file(path: Path, *, repo_root: Path | None = None) -> dic
                 ))
                 report["status"] = "fail"
                 report["issue_count"] = len(report["issues"])
+            confirmed_mode = request["decisions"].get("body_layout_mode")
+            if confirmed_mode is not None:
+                try:
+                    planned_mode = planned_body_layout_mode(plan)
+                except ClarificationError:
+                    planned_mode = None
+                if planned_mode != confirmed_mode:
+                    report["issues"].append(issue(
+                        "DECK-PLAN-BODY-LAYOUT",
+                        "body_layout_mode must preserve the confirmed layout choice",
+                        "body_layout_mode",
+                    ))
+                    report["status"] = "fail"
+                    report["issue_count"] = len(report["issues"])
     else:
         report["clarification_status"] = "not_initialized"
     return report

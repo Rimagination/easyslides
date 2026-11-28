@@ -20,17 +20,22 @@ from pathlib import Path
 from typing import Any
 import xml.etree.ElementTree as ET
 
+from defusedxml.ElementTree import parse as parse_untrusted_svg
+from defusedxml.common import DefusedXmlException
+
 try:
-    from scripts.academic_composition import render_composition, resolve_composition, validate_academic_authoring
+    from scripts.academic_composition import FUNCTIONAL_ROLES, render_composition, resolve_composition, validate_academic_authoring
     from scripts.svg_slot_binding import set_image_slot_href, slot_content_node
     from scripts.academic_paper_visuals import VisualSelectionError, select_discipline_image
     from scripts.institution_logo import fetch_logo, identify_presenter_institution
+    from scripts.clarification_gate import ClarificationError, planned_body_layout_mode
     from scripts.template_palette import PaletteError, apply_color_replacements, palette_color_replacements, read_palette_catalog
 except ModuleNotFoundError:  # direct script execution
-    from academic_composition import render_composition, resolve_composition, validate_academic_authoring
+    from academic_composition import FUNCTIONAL_ROLES, render_composition, resolve_composition, validate_academic_authoring
     from svg_slot_binding import set_image_slot_href, slot_content_node
     from academic_paper_visuals import VisualSelectionError, select_discipline_image
     from institution_logo import fetch_logo, identify_presenter_institution
+    from clarification_gate import ClarificationError, planned_body_layout_mode
     from template_palette import PaletteError, apply_color_replacements, palette_color_replacements, read_palette_catalog
 
 
@@ -38,6 +43,11 @@ SVG_NS = "http://www.w3.org/2000/svg"
 XLINK_NS = "http://www.w3.org/1999/xlink"
 SCHEMA_VERSION = "easyslides.semantic_render_manifest.v1"
 ACADEMIC_TEMPLATE_IDS = {"academic_general", "academic_paper", "academic_paper_report"}
+BODY_SVG_TAGS = {
+    "g", "rect", "circle", "ellipse", "line", "path", "polygon", "polyline",
+    "text", "tspan", "image", "defs", "linearGradient", "radialGradient", "stop", "marker", "title", "desc",
+}
+BODY_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".svg"}
 ET.register_namespace("", SVG_NS)
 ET.register_namespace("xlink", XLINK_NS)
 
@@ -144,7 +154,7 @@ def load_template(template_dir: str | Path) -> SemanticTemplate:
 
 
 def resolve_layout(template: SemanticTemplate, slide: dict[str, Any]) -> dict[str, Any]:
-    if isinstance(slide.get("composition"), dict) and not slide.get("layout_id"):
+    if (isinstance(slide.get("composition"), dict) or "body_svg" in slide) and not slide.get("layout_id"):
         if "scientific_composition" not in template.layouts:
             raise SemanticTemplateError("selected template has no scientific composition body")
         return template.layouts["scientific_composition"]
@@ -295,6 +305,46 @@ def _copy_image(source: Path, assets_dir: Path) -> str:
     if not target.exists() or target.stat().st_size != source.stat().st_size:
         shutil.copy2(source, target)
     return f"assets/{target.name}"
+
+
+def _render_free_body(source: Path, shell: ET.Element, assets_dir: Path) -> ET.Element:
+    try:
+        svg = parse_untrusted_svg(source, forbid_dtd=True).getroot()
+    except (OSError, ET.ParseError, DefusedXmlException) as exc:
+        raise SemanticTemplateError(f"cannot read body SVG {source}: {exc}") from exc
+    viewbox = re.split(r"[\s,]+", svg.get("viewBox", "").strip())
+    if svg.tag != f"{{{SVG_NS}}}svg" or viewbox != ["0", "0", "1280", "720"] or not len(svg):
+        raise SemanticTemplateError("body SVG must contain content on a 0 0 1280 720 viewBox")
+
+    ids = {node.get("id") for node in shell.iter()} | {"scientific-body"}
+    for node in svg.iter():
+        if node is svg:
+            continue
+        tag = _local_name(node.tag)
+        if tag not in BODY_SVG_TAGS or node.tag != f"{{{SVG_NS}}}{tag}":
+            raise SemanticTemplateError(f"unsupported body SVG element: {tag}")
+        node_id = node.get("id")
+        if node_id:
+            if node_id in ids:
+                raise SemanticTemplateError(f"duplicate body or template SVG id: {node_id}")
+            ids.add(node_id)
+        for attr, value in node.attrib.items():
+            name = _local_name(attr).lower()
+            if (name.startswith("on") or name in {"data-slot", "base"}
+                    or (name == "href" and tag != "image")
+                    or "url(" in re.sub(r"url\(\s*['\"]?#[\w:.-]+['\"]?\s*\)", "", value, flags=re.I).lower()):
+                raise SemanticTemplateError(f"unsupported body SVG attribute: {attr}")
+        if tag == "image":
+            href = node.get("href") or node.get(f"{{{XLINK_NS}}}href") or ""
+            path = Path(href)
+            if (not href or "://" in href or href.startswith(("//", "\\\\"))
+                    or path.suffix.lower() not in BODY_IMAGE_SUFFIXES or not (source.parent / path).is_file()):
+                raise SemanticTemplateError(f"body image must reference a local figure file: {href}")
+            set_image_slot_href(node, _copy_image(source.parent / path, assets_dir))
+
+    body = ET.Element(f"{{{SVG_NS}}}g", {"id": "scientific-body"})
+    body.extend(svg)
+    return body
 
 
 def _footer_source_identity(slide: dict[str, Any], source_map: dict[str, dict[str, Any]],
@@ -485,7 +535,9 @@ def render_slide(
     if layout.get("layout_id") == "cover_blue_band":
         _center_cover_band_title(root, nodes, rendered_slots)
 
-    if layout.get("layout_id") == "scientific_composition":
+    if "body_svg" in slide:
+        root.append(_render_free_body(plan_dir / slide["body_svg"], root, assets_dir))
+    elif layout.get("layout_id") == "scientific_composition":
         if not isinstance(slide.get("composition"), dict):
             raise SemanticTemplateError("scientific_composition requires a scientific body payload")
         def resolve_body_image(raw: str) -> str:
@@ -539,6 +591,21 @@ def render_deck(template_dir: Path, deck_plan_path: Path, output_dir: Path) -> d
     slides = [row for row in plan.get("slides", []) if isinstance(row, dict)]
     if not slides:
         raise SemanticTemplateError("deck plan contains no slides")
+    try:
+        body_layout_mode = planned_body_layout_mode(plan)
+    except ClarificationError as exc:
+        raise SemanticTemplateError(str(exc)) from exc
+    for slide in slides:
+        if "body_svg" not in slide:
+            continue
+        if str(slide.get("role", "content")).lower() in FUNCTIONAL_ROLES:
+            raise SemanticTemplateError("body_svg is available on content slides only")
+        if (body_layout_mode != "free_body" or template.template_id not in ACADEMIC_TEMPLATE_IDS
+                or resolve_layout(template, slide)["layout_id"] != "scientific_composition"):
+            raise SemanticTemplateError("body_svg requires free_body mode and the academic_general scientific_composition shell")
+        body_svg = slide["body_svg"]
+        if not isinstance(body_svg, str) or not body_svg.strip() or "composition" in slide:
+            raise SemanticTemplateError("supply a body_svg path or a composition, one per slide")
     visual_selection = None
     default_visual = None
     if template.template_id in ACADEMIC_TEMPLATE_IDS:
@@ -691,7 +758,10 @@ def render_deck(template_dir: Path, deck_plan_path: Path, output_dir: Path) -> d
                 "svg": filename,
                 "rendered_slots": rendered_slots,
             }
-        if layout["layout_id"] == "scientific_composition":
+        if "body_svg" in slide:
+            assignment["composition_kind"] = "free_body"
+            assignment["body_svg"] = slide["body_svg"]
+        elif layout["layout_id"] == "scientific_composition":
             composition = slide["composition"]
             kind, placement = resolve_composition(composition)
             assignment["composition_kind"] = kind

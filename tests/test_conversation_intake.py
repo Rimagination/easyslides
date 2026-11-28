@@ -27,6 +27,11 @@ def test_native_default_requires_color_and_source_located_identity_before_produc
     assert image_question['option_ids'] == ['template_assets', 'generate_new']
     assert '生图' in image_question['questions'][0]['options'][1]
     request = answer_clarification_request(request, {'theme_image_source': 'template_assets'})
+    layout_question = next_clarification_question(request)
+    assert layout_question['question_id'] == 'body_layout_mode'
+    assert layout_question['option_ids'] == ['template_layouts', 'free_body']
+    request = answer_clarification_request(request, {'body_layout_mode': 'free_body'})
+    assert request['decisions']['body_layout_mode'] == 'free_body'
     inspection = next_clarification_question(request)
     assert inspection['question_id'] == 'presentation_identity'
     assert inspection['status'] == 'needs_material_inspection'
@@ -61,6 +66,7 @@ def test_image_route_does_not_inherit_the_native_default():
     request = answer_clarification_request(request, {'production_scheme': 'image_full_rebuild'})
     assert 'template_id' not in request['decisions']
     assert 'theme_palette' not in request['pending_question_ids']
+    assert 'body_layout_mode' not in request['pending_question_ids']
     assert next_clarification_question(request)['question_id'] == 'reconstruction_mode'
 
 
@@ -71,6 +77,7 @@ def test_explicit_template_wins_over_native_default():
     assert request['decisions']['template_id'] == 'thu_speech'
     assert 'theme_palette' not in request['pending_question_ids']
     assert 'presentation_identity' not in request['pending_question_ids']
+    assert 'body_layout_mode' not in request['pending_question_ids']
 
 
 def test_former_paper_template_name_resolves_to_the_new_general_default():
@@ -99,6 +106,23 @@ def test_existing_approved_request_is_not_reopened_for_new_default():
     assert request['status'] == 'confirmed'
     request.pop('native_template_intake')
     request['decisions'].pop('template_id')
+    assert validate_clarification_request(request)['status'] == 'pass'
+    assert next_clarification_question(request)['status'] == 'ready_for_summary'
+
+
+def test_approved_academic_general_request_without_layout_choice_still_loads():
+    from scripts.clarification_gate import validate_clarification_request
+
+    request = build_clarification_request('new_deck', known={
+        'production_scheme': 'direct_editable', 'template_id': 'academic_general',
+        'theme_palette': 'academic_blue', 'theme_image_source': 'template_assets',
+        'presentation_identity': '身份信息明确省略。', 'body_layout_mode': 'template_layouts',
+        'purpose': 'teaching', 'audience': 'general', 'story_policy': 'restructure',
+        'page_budget': 'short', 'canvas_format': '16:9',
+    })
+    assert request['status'] == 'confirmed'
+    request.pop('body_layout_intake')
+    request['decisions'].pop('body_layout_mode')
     assert validate_clarification_request(request)['status'] == 'pass'
     assert next_clarification_question(request)['status'] == 'ready_for_summary'
 
@@ -139,7 +163,7 @@ def test_explicit_choices_are_not_reasked():
     request = build_clarification_request('new_deck', known={
         'purpose':'defense','audience':'peers','production_scheme':'direct_editable',
         'theme_palette':'academic_green','presentation_identity':'材料已核实；身份信息用户要求省略。',
-        'theme_image_source':'template_assets'
+        'theme_image_source':'template_assets', 'body_layout_mode':'template_layouts'
     })
     assert next_clarification_question(request)['question_id'] == 'story_policy'
     assert 'reconstruction_mode' not in request['pending_question_ids']
