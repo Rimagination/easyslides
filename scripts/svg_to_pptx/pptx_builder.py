@@ -13,9 +13,6 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from pptx import Presentation
-from pptx.util import Emu
-
 from .drawingml_converter import convert_svg_to_slide_shapes
 from .pptx_dimensions import (
     CANVAS_FORMATS,
@@ -426,6 +423,8 @@ def create_pptx_with_native_svg(
     if not svg_files:
         print("Error: No SVG files found")
         return False
+
+    from pptx import Presentation
 
     # Native shapes mode takes priority over compat mode
     if use_native_shapes:

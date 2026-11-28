@@ -23,9 +23,12 @@ Discovery follows a deterministic order for each skill (`easyplot`, `scansci-svg
 
 1. Explicit environment override (`EASYSLIDES_EASYPLOT_SKILL`, `EASYSLIDES_SCANSCI_SVG_SKILL`; must resolve to a `SKILL.md` file or directory containing `SKILL.md`)
 2. Sibling repository directory (`<repo_parent>/<skill>/SKILL.md`)
-3. `$CODEX_HOME/skills/<skill>/SKILL.md`
+3. `$CODEX_HOME/skills/<skill>/SKILL.md`, or `~/.codex/skills/<skill>/SKILL.md` when `CODEX_HOME` is unset
 4. `~/.agents/skills/<skill>/SKILL.md`
 5. `~/.skills-manager/skills/<skill>/SKILL.md`
+
+For a host with a custom installation directory that the shell does not inherit,
+pass the skill paths through the environment overrides in step 1.
 
 If a skill is absent, routing degrades cleanly to `easyslides_native` (native
 DrawingML compositions, `templates/charts/`, and preserved source figures).
@@ -73,6 +76,8 @@ absolute paths (or repository-relative paths) for custom directories and SVGs.
 `surface`, `border`) via `theme_tokens.py` and computes 1:1 physical sizing at
 `96 px/in` (`width_in`, `height_in`, `width_mm`, `height_mm`, `aspect_ratio`) so
 1 pt in the figure matches 1 pt on the projected slide.
+For a deck with a named palette or custom colors, pass the same `--palette` and
+repeat the same `--theme-token ROLE=#RRGGBB` overrides used for the deck build.
 
 Default projection contract (`easyslides.companion_handoff.v1`):
 
@@ -105,6 +110,7 @@ while standard external-only W3C SVG DOCTYPE prologs (such as Matplotlib's
 | --- | --- | --- |
 | Clean SVG primitives (`<path>`, `<rect>`, `<circle>`, `<line>`, `<text>`, 2-stop gradients) | `inline_drawingml` | Embed inline through EasySlides' SVG-to-DrawingML pipeline for native editable text and shapes; keep the `.svg` source file. |
 | Contains `<filter>`, `<mask>`, `<foreignObject>`, `rgba()`, `<marker>` (simple arrows simplify to DrawingML line-ends; custom markers drop), `<style>`, `<use>`, `<clipPath>`, `<pattern>`, `<textPath>`, `<animate>`, or multi-stop `<linearGradient>`/`<radialGradient>` | `rasterize_300dpi_png` | Export a 300 DPI PNG at 1:1 slot physical size for slide embedding and retain the `.svg` source file beside it for future edits. |
+| The native exporter has no converter for a visual element (`unsupported_visuals` lists the paths). | `rasterize_300dpi_png` | Use a PNG or simplify the reported elements and rerun the audit for native editing. |
 
 When `--slot-width` or `--slot-height` is provided, `check-svg` resolves the
 canvas scale from `viewBox` or absolute root `width`/`height` (`px`, `pt`, `in`,
@@ -116,6 +122,8 @@ reads both `font-size` and CSS `font:` shorthand (such as Matplotlib's
   a slot size is given → blocking (`COMPANION-SVG-SCALE-UNKNOWN`).
 - `< 12.0 px` (`blocking_effective_px`) → blocking (`COMPANION-SVG-FONT-BLOCKING`, non-zero exit).
 - `< 14.0 px` (`min_effective_px`) → warning (`COMPANION-SVG-FONT-WARNING`).
+- Stylesheet-defined font sizing or scaling, or nested SVG viewports → warning
+  (`COMPANION-SVG-FONT-REVIEW-REQUIRED`). Check text legibility at its actual slide size.
 - Zero measurable `<text>` elements (e.g. text converted to `<path>`) → warning (`COMPANION-SVG-NO-MEASURABLE-TEXT`).
 
 ## Visible Copy Hygiene

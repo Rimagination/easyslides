@@ -147,6 +147,16 @@ class CompanionSkillDetectionTests(unittest.TestCase):
             self.assertEqual(report2["skills"]["scansci-svg"]["discovery_source"], "skills_manager")
             self.assertFalse(report2["skills"]["easyplot"]["available"])
 
+    def test_default_codex_home_is_checked_when_environment_omits_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            skill_file = _touch_skill(root / ".codex" / "skills" / "easyplot" / "SKILL.md")
+            report = detect_companion_skills(
+                environment={"USERPROFILE": str(root)}, repo_root=root / "repos" / "easyslides",
+            )
+        self.assertEqual(report["available_skills"], ["easyplot"])
+        self.assertEqual(Path(report["skills"]["easyplot"]["skill_path"]), skill_file)
+
 
 class VisualAssetRoutingTests(unittest.TestCase):
     def test_original_figure_is_always_preserved(self):
@@ -293,6 +303,39 @@ class CompanionSvgAuditTests(unittest.TestCase):
         self.assertEqual(report["fragile_features"], {})
         self.assertEqual(report["blocking_count"], 0)
         self.assertEqual(report["warning_count"], 0)
+
+    def test_stylesheet_font_and_nested_svg_require_visual_review(self):
+        cases = {
+            "stylesheet": '<style>.tick { font-size: 8px; }</style><text class="tick">Tick</text>',
+            "nested": '<svg width="320" height="200" viewBox="0 0 640 400">'
+                      '<text font-size="20">Tick</text></svg>',
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, content in cases.items():
+                with self.subTest(name=name):
+                    path = Path(tmp) / f"{name}.svg"
+                    path.write_text(
+                        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">{content}</svg>',
+                        encoding="utf-8",
+                    )
+                    report = audit_companion_svg(path, slot_width_px=640, slot_height_px=400)
+                    self.assertEqual(report["status"], "warn")
+                    self.assertIsNone(report["min_effective_px_found"])
+                    self.assertIn("COMPANION-SVG-FONT-REVIEW-REQUIRED", {i["code"] for i in report["issues"]})
+
+    def test_unsupported_svg_elements_use_exporter_check_without_site_packages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "linked.svg"
+            path.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">'
+                '<a href="#detail"><text id="detail" font-size="20">Detail</text></a></svg>',
+                encoding="utf-8",
+            )
+            result = _run_cli("-S", "scripts/companion_skills.py", "check-svg", str(path), "--json")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["recommended_embed_mode"], "rasterize_300dpi_png")
+        self.assertEqual(report["unsupported_visuals"], ["/svg[1]/a"])
 
     def test_fragile_features_force_rasterize_300dpi_png(self):
         svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
@@ -544,12 +587,18 @@ class CompanionCliAndDoctorTests(unittest.TestCase):
             "720",
             "--slot-height",
             "450",
+            "--theme-token",
+            "primary=#A13D52",
+            "--theme-token",
+            "accent=#2B5784",
             "--json",
         )
         self.assertEqual(handoff_res.returncode, 0, handoff_res.stdout + handoff_res.stderr)
         handoff_data = json.loads(handoff_res.stdout)
         self.assertEqual(handoff_data["template"]["template_id"], "nsfc_defense")
         self.assertEqual(handoff_data["projection_contract"]["recommended_viewbox"], "0 0 720 450")
+        self.assertEqual(handoff_data["palette"]["primary"], "#A13D52")
+        self.assertEqual(handoff_data["palette"]["accent"], "#2B5784")
 
         with tempfile.TemporaryDirectory() as tmp:
             bad_svg = Path(tmp) / "tiny.svg"

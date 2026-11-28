@@ -31,9 +31,9 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 try:
-    from scripts.theme_tokens import resolve_template_tokens
+    from scripts.theme_tokens import apply_theme_overrides, parse_theme_overrides, resolve_template_tokens
 except ImportError:  # pragma: no cover - direct script execution
-    from theme_tokens import resolve_template_tokens
+    from theme_tokens import apply_theme_overrides, parse_theme_overrides, resolve_template_tokens
 
 
 ROOT = SCRIPT_DIR.parent
@@ -85,6 +85,7 @@ FRAGILE_SVG_TAGS = frozenset({
 })
 
 _RGBA_RE = re.compile(r"\brgba\s*\(", re.IGNORECASE)
+_STYLESHEET_SIZE_RE = re.compile(r"\b(?:all|font(?:-size)?|transform|zoom)\s*:|@import\b", re.IGNORECASE)
 _CSS_LENGTH_RE = re.compile(r"^\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(px|pt|in|cm|mm|pc|em|rem|%)?\s*$", re.IGNORECASE)
 _FONT_SHORTHAND_SIZE_RE = re.compile(
     r"(?<![A-Za-z0-9_./-])(\d+(?:\.\d+)?|\.\d+)\s*(px|pt|in|cm|mm|pc|em|rem|%)(?=\s*(?:/|\s|$|['\"]))",
@@ -135,6 +136,8 @@ def _candidate_skill_files(
     codex_home = str(env.get("CODEX_HOME") or "").strip()
     if codex_home:
         candidates.append(("codex_home", Path(codex_home).expanduser() / "skills" / name / "SKILL.md"))
+    elif home_dir is not None:
+        candidates.append(("codex_home", home_dir / ".codex" / "skills" / name / "SKILL.md"))
     if home_dir is not None:
         candidates.append(("user_agents", home_dir / ".agents" / "skills" / name / "SKILL.md"))
         candidates.append(("skills_manager", home_dir / ".skills-manager" / "skills" / name / "SKILL.md"))
@@ -323,6 +326,7 @@ def build_projection_handoff(
     template_dir: str | Path,
     *,
     palette_id: str | None = None,
+    theme_overrides: Mapping[str, str] | None = None,
     slot_width_px: float = 640,
     slot_height_px: float = 400,
     scenario_profile: str | None = None,
@@ -336,7 +340,7 @@ def build_projection_handoff(
         raise ValueError("slot_width_px and slot_height_px must be positive finite numbers")
 
     resolved_theme = resolve_template_tokens(_resolve_template_dir(template_dir), palette_id)
-    tokens = dict(resolved_theme["tokens"])
+    tokens = apply_theme_overrides(resolved_theme["tokens"], theme_overrides)
     width_in, height_in = w_px / PX_PER_INCH, h_px / PX_PER_INCH
 
     return {
@@ -629,6 +633,21 @@ def audit_companion_svg(
     root = _parse_svg_bytes(raw_bytes)
     vb_w, vb_h = _parse_svg_canvas(root)
 
+    if __package__:
+        from .svg_to_pptx.drawingml_converter import collect_unsupported_visuals
+    else:
+        from svg_to_pptx.drawingml_converter import collect_unsupported_visuals
+
+    unsupported_visuals = collect_unsupported_visuals(root)
+    font_review_reasons = []
+    if any(
+        _local_tag(elem.tag) == "style" and _STYLESHEET_SIZE_RE.search(elem.text or "")
+        for elem in root.iter()
+    ):
+        font_review_reasons.append("stylesheet-dependent font sizes or scaling")
+    if any(elem is not root and _local_tag(elem.tag) == "svg" for elem in root.iter()):
+        font_review_reasons.append("nested SVG viewports")
+
     scales: list[float] = []
     slot_info: dict[str, float] = {}
     for axis, raw_slot, vb_dim in (("width_px", slot_width_px, vb_w), ("height_px", slot_height_px, vb_h)):
@@ -650,6 +669,8 @@ def audit_companion_svg(
     canvas_scale = min(scales) if scales else 1.0
 
     fragile_counts: dict[str, int] = {}
+    if unsupported_visuals:
+        fragile_counts["unsupported_visual"] = len(unsupported_visuals)
     text_count = 0
     min_found_px: float | None = None
 
@@ -680,26 +701,27 @@ def audit_companion_svg(
             full_text = " ".join("".join(elem.itertext()).split())
             if full_text:
                 text_count += 1
-                sizes = _collect_visible_text_sizes(elem, font_px)
-                measured_px = min(sizes) if sizes else font_px
-                eff_px = round(measured_px * elem_scale * canvas_scale, 2)
-                min_found_px = eff_px if min_found_px is None else min(min_found_px, eff_px)
+                if not font_review_reasons:
+                    sizes = _collect_visible_text_sizes(elem, font_px)
+                    measured_px = min(sizes) if sizes else font_px
+                    eff_px = round(measured_px * elem_scale * canvas_scale, 2)
+                    min_found_px = eff_px if min_found_px is None else min(min_found_px, eff_px)
 
-                if eff_px < block_px or eff_px < min_px:
-                    is_block = eff_px < block_px
-                    issues.append({
-                        "code": "COMPANION-SVG-FONT-BLOCKING" if is_block else "COMPANION-SVG-FONT-WARNING",
-                        "severity": "blocking" if is_block else "warning",
-                        "message": (
-                            f"Visible SVG text scales to {eff_px:.2f} px "
-                            f"(< {(block_px if is_block else min_px):.1f} px "
-                            f"{'blocking floor' if is_block else 'projection target'})."
-                        ),
-                        "text_preview": full_text[:80],
-                        "svg_font_px": round(measured_px, 2),
-                        "effective_px": eff_px,
-                        "effective_pt": round(eff_px * PT_PER_INCH / PX_PER_INCH, 2),
-                    })
+                    if eff_px < min_px:
+                        is_block = eff_px < block_px
+                        issues.append({
+                            "code": "COMPANION-SVG-FONT-BLOCKING" if is_block else "COMPANION-SVG-FONT-WARNING",
+                            "severity": "blocking" if is_block else "warning",
+                            "message": (
+                                f"Visible SVG text scales to {eff_px:.2f} px "
+                                f"(< {(block_px if is_block else min_px):.1f} px "
+                                f"{'blocking floor' if is_block else 'projection target'})."
+                            ),
+                            "text_preview": full_text[:80],
+                            "svg_font_px": round(measured_px, 2),
+                            "effective_px": eff_px,
+                            "effective_pt": round(eff_px * PT_PER_INCH / PX_PER_INCH, 2),
+                        })
 
                 for leaked in find_leaked_tool_names(full_text, allowed_tools=allowed_tools):
                     issues.append({
@@ -716,6 +738,12 @@ def audit_companion_svg(
 
     walk(root, 16.0, 1.0, False)
 
+    if font_review_reasons:
+        issues.append({
+            "code": "COMPANION-SVG-FONT-REVIEW-REQUIRED",
+            "severity": "warning",
+            "message": f"Verify text at its actual slide size due to {', '.join(font_review_reasons)}.",
+        })
     if text_count == 0:
         issues.append({
             "code": "COMPANION-SVG-NO-MEASURABLE-TEXT",
@@ -744,6 +772,7 @@ def audit_companion_svg(
         "slot": slot_info or None,
         "scale": round(canvas_scale, 4),
         "fragile_features": fragile_counts,
+        "unsupported_visuals": unsupported_visuals,
         "text_element_count": text_count,
         "min_effective_px_found": min_found_px,
         "thresholds": {"min_effective_px": min_px, "blocking_effective_px": block_px},
@@ -769,6 +798,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ho = sub.add_parser("handoff", help="Generate a 1:1 slide-slot projection handoff contract")
     p_ho.add_argument("template_dir", help="Official template short name, alias, or directory path")
     p_ho.add_argument("--palette", default=None)
+    p_ho.add_argument("--theme-token", action="append", metavar="ROLE=#RRGGBB",
+                      help="Apply the same semantic color overrides as build; repeat for multiple roles.")
     p_ho.add_argument("--slot-width", type=float, default=640.0)
     p_ho.add_argument("--slot-height", type=float, default=400.0)
     p_ho.add_argument("--scenario-profile", default=None)
@@ -802,6 +833,7 @@ def main(argv: list[str] | None = None) -> int:
             payload = build_projection_handoff(
                 args.template_dir,
                 palette_id=args.palette,
+                theme_overrides=parse_theme_overrides(args.theme_token),
                 slot_width_px=args.slot_width,
                 slot_height_px=args.slot_height,
                 scenario_profile=args.scenario_profile,

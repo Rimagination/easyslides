@@ -408,7 +408,8 @@ def _local_tag(elem: ET.Element) -> str:
     return elem.tag.split('}', 1)[-1] if isinstance(elem.tag, str) and '}' in elem.tag else str(elem.tag)
 
 
-def _collect_unsupported_visuals(root: ET.Element) -> list[str]:
+def collect_unsupported_visuals(root: ET.Element) -> list[str]:
+    """Return the paths of visual SVG elements without a native converter."""
     issues: list[str] = []
 
     def walk(elem: ET.Element, path: str, in_defs: bool = False) -> None:
@@ -476,7 +477,7 @@ def convert_svg_to_slide_shapes(
     if flatten_positional_tspans(tree) and verbose:
         print('  Flattened positional <tspan> into independent <text>')
 
-    unsupported = _collect_unsupported_visuals(root)
+    unsupported = collect_unsupported_visuals(root)
     if unsupported:
         preview = '; '.join(unsupported[:8])
         suffix = '' if len(unsupported) <= 8 else f'; +{len(unsupported) - 8} more'
