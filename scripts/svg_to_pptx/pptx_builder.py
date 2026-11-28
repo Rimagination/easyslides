@@ -13,6 +13,13 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
+try:
+    from defusedxml import ElementTree as ET
+    _USING_DEFUSEDXML = True
+except ImportError:  # pragma: no cover - stdlib fallback guarded by _parse_xml_bytes
+    import xml.etree.ElementTree as ET
+    _USING_DEFUSEDXML = False
+
 from pptx import Presentation
 from pptx.util import Emu
 
@@ -69,15 +76,26 @@ def _append_relationship(
     with open(rels_path, 'r', encoding='utf-8') as f:
         rels_content = f.read()
 
-    rid_numbers = [int(match) for match in re.findall(r'Id="rId(\d+)"', rels_content)]
+    rid_numbers = [int(match) for match in re.findall(r'Id=["\']rId(\d+)["\']', rels_content)]
     next_rid = f'rId{max(rid_numbers, default=0) + 1}'
     rel_xml = (
         f'  <Relationship Id="{next_rid}" '
         f'Type="{rel_type}" Target="{target}"/>'
     )
-    rels_content = rels_content.replace(
-        '</Relationships>', rel_xml + '\n</Relationships>',
-    )
+    if '</Relationships>' in rels_content:
+        rels_content = rels_content.replace(
+            '</Relationships>', rel_xml + '\n</Relationships>',
+        )
+    else:
+        updated, count = re.subn(
+            r'(<Relationships\b[^>]*?)\s*/>',
+            rf'\1>\n{rel_xml}\n</Relationships>',
+            rels_content,
+            count=1,
+        )
+        if count != 1:
+            raise ValueError(f'Invalid relationships XML (missing Relationships container): {rels_path}')
+        rels_content = updated
 
     with open(rels_path, 'w', encoding='utf-8') as f:
         f.write(rels_content)
@@ -85,67 +103,260 @@ def _append_relationship(
     return next_rid
 
 
+_NOTES_MASTER_REL_TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster'
+_THEME_REL_TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme'
+_NOTES_MASTER_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml'
+_THEME_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.theme+xml'
+_OFFICE_REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+
+
+def _detect_xml_encoding(raw: bytes) -> str:
+    """Detect XML byte encoding for full-prolog scanning, including BOM-less UTF-16BE/LE."""
+    if raw.startswith(b'\x00\x00\xfe\xff'):
+        return 'utf-32-be'
+    if raw.startswith(b'\xff\xfe\x00\x00'):
+        return 'utf-32-le'
+    if raw.startswith(b'\xfe\xff'):
+        return 'utf-16-be'
+    if raw.startswith(b'\xff\xfe'):
+        return 'utf-16-le'
+    sample = raw[:64]
+    if b'\x00' in sample:
+        if sample.startswith((b'\x00<', b'\x00 ', b'\x00\t', b'\x00\r', b'\x00\n')):
+            return 'utf-16-be'
+        if len(sample) >= 2 and sample[1:2] == b'\x00' and sample[0:1] != b'\x00':
+            return 'utf-16-le'
+        even_nulls = sum(1 for i in range(0, len(sample), 2) if sample[i] == 0)
+        odd_nulls = sum(1 for i in range(1, len(sample), 2) if sample[i] == 0)
+        if even_nulls != odd_nulls:
+            return 'utf-16-be' if even_nulls > odd_nulls else 'utf-16-le'
+    return 'latin-1'
+
+
+def _parse_xml_bytes(raw: bytes) -> ET.Element:
+    """Safely parse OOXML bytes while rejecting any DTD/ENTITY in the full XML prolog."""
+    text = raw.decode(_detect_xml_encoding(raw), errors='ignore')
+    idx, n = 0, len(text)
+    while idx < n:
+        ch = text[idx]
+        if ch in ' \t\r\n\ufeff' or ch != '<':
+            idx += 1
+            continue
+        if text.startswith('<!--', idx):
+            end = text.find('-->', idx + 4)
+            if end == -1:
+                break
+            idx = end + 3
+            continue
+        if text.startswith('<?', idx):
+            end = text.find('?>', idx + 2)
+            if end == -1:
+                break
+            idx = end + 2
+            continue
+        if text.startswith('<!', idx):
+            raise ValueError('XML must not contain DOCTYPE or ENTITY declarations')
+        break
+    if _USING_DEFUSEDXML:
+        return ET.fromstring(raw, forbid_dtd=True, forbid_entities=True, forbid_external=True)
+    return ET.fromstring(raw)
+
+
+def _add_content_type_override(content_types: str, part_name: str, content_type: str) -> str:
+    """Idempotently register an Override entry in [Content_Types].xml."""
+    part = part_name if part_name.startswith('/') else f'/{part_name}'
+    if re.search(rf'<Override\b[^>]*\bPartName=["\']{re.escape(part)}["\']', content_types):
+        return content_types
+    closing = re.search(r'</Types\s*>', content_types)
+    if closing is None:
+        raise ValueError('Invalid [Content_Types].xml: missing </Types>')
+    prefix = content_types[:closing.start()]
+    sep = '' if prefix.endswith(('\n', '\r')) else '\n'
+    return f'{prefix}{sep}  <Override PartName="{part}" ContentType="{content_type}"/>\n{content_types[closing.start():]}'
+
+
+def _rel_targets(rels_path: Path, rel_type: str) -> list[tuple[str, str]]:
+    """Return (Id, Target) pairs matching rel_type regardless of XML attribute order.
+
+    Security rejections (ValueError / DefusedXmlException from DTD or ENTITY
+    markup) intentionally propagate fail-closed rather than returning [].
+    """
+    try:
+        root = _parse_xml_bytes(rels_path.read_bytes())
+    except (OSError, ET.ParseError):
+        return []
+    return [
+        (rel.attrib.get('Id', ''), rel.attrib.get('Target', ''))
+        for rel in root
+        if rel.attrib.get('Type') == rel_type
+    ]
+
+
+def _normalize_pres_target(target: str) -> str:
+    normalized = target.replace('\\', '/').lstrip('/')
+    while normalized.startswith('./'):
+        normalized = normalized[2:]
+    return normalized[4:] if normalized.startswith('ppt/') else normalized
+
+
+def _upsert_notes_master_theme_rel(rels_path: Path, theme_name: str | None) -> None:
+    """Write or update only the theme relationship on notesMaster1.xml.rels, preserving other rels."""
+    if not rels_path.exists():
+        rels_path.write_text(create_notes_master_rels_xml(theme_name), encoding='utf-8')
+        return
+    if not theme_name:
+        return
+    content = rels_path.read_text(encoding='utf-8')
+    target_val = f'../theme/{theme_name}'
+    replaced = False
+
+    def _replace_theme_rel(match: re.Match[str]) -> str:
+        nonlocal replaced
+        tag = match.group(0)
+        if re.search(rf'\bType=["\']{re.escape(_THEME_REL_TYPE)}["\']', tag):
+            replaced = True
+            return re.sub(r'\bTarget=["\'][^"\']*["\']', f'Target="{target_val}"', tag, count=1)
+        return tag
+
+    updated = re.sub(r'<Relationship\b[^>]*>', _replace_theme_rel, content)
+    if replaced:
+        rels_path.write_text(updated, encoding='utf-8')
+    else:
+        _append_relationship(rels_path, _THEME_REL_TYPE, target_val)
+
+
+def _plan_notes_master_id_lst_insertion(pres_xml: str) -> tuple[bool, int | None, str, str, str]:
+    """Validate and plan <notesMasterIdLst> insertion before mutating any package part.
+
+    Returns (already_present, insert_pos, pml_prefix, rel_prefix, indent).
+    """
+    root_match = re.search(r'<(?P<prefix>[A-Za-z_][\w.-]*:)?presentation\b[^>]*>', pres_xml)
+    if root_match is None:
+        raise ValueError('Invalid ppt/presentation.xml: missing <presentation> root element')
+    pml_prefix = root_match.group('prefix') or ''
+    esc_p = re.escape(pml_prefix)
+
+    if re.search(rf'<{esc_p}notesMasterIdLst\b', pres_xml):
+        return True, None, pml_prefix, '', ''
+
+    rel_ns_match = re.search(rf'xmlns:([A-Za-z_][\w.-]*)=["\']{re.escape(_OFFICE_REL_NS)}["\']', pres_xml)
+    if rel_ns_match:
+        rel_prefix = f'{rel_ns_match.group(1)}:'
+    elif re.search(r'\bxmlns:r\s*=', pres_xml):
+        rel_prefix = 'r:'
+    else:
+        raise ValueError(
+            'Invalid ppt/presentation.xml: missing office relationships namespace declaration for notesMasterId'
+        )
+
+    # ECMA-376 CT_Presentation order: sldMasterIdLst -> notesMasterIdLst -> handoutMasterIdLst -> sldIdLst
+    close_match = re.search(rf'(?P<indent>[ \t]*)</{esc_p}sldMasterIdLst>', pres_xml)
+    if close_match is not None:
+        return False, close_match.end(), pml_prefix, rel_prefix, close_match.group('indent')
+    for next_tag in ('handoutMasterIdLst', 'sldIdLst'):
+        before_match = re.search(rf'(?P<indent>[ \t]*)<{esc_p}{next_tag}\b', pres_xml)
+        if before_match is not None:
+            return False, before_match.start(), pml_prefix, rel_prefix, before_match.group('indent')
+    raise ValueError(
+        'Invalid ppt/presentation.xml: missing sldMasterIdLst, handoutMasterIdLst, '
+        'and sldIdLst anchors for notesMasterIdLst'
+    )
+
+
+def _ensure_dedicated_notes_theme(extract_dir: Path, notes_master_rels_path: Path) -> tuple[str | None, bool]:
+    """Allocate an independent theme part not shared with any slideMaster or handoutMaster."""
+    ppt_dir = extract_dir / 'ppt'
+    theme_dir = ppt_dir / 'theme'
+    occupied: set[str] = set()
+    if ppt_dir.is_dir():
+        for master_dir in sorted(ppt_dir.glob('*Masters')):
+            if master_dir.name == 'notesMasters':
+                continue
+            rels_dir = master_dir / '_rels'
+            if rels_dir.is_dir():
+                for rels_file in sorted(rels_dir.glob('*.xml.rels')):
+                    occupied.update(Path(t).name for _, t in _rel_targets(rels_file, _THEME_REL_TYPE) if t)
+    if not occupied and (theme_dir / 'theme1.xml').exists():
+        occupied.add('theme1.xml')
+
+    if notes_master_rels_path.exists():
+        for _, target in _rel_targets(notes_master_rels_path, _THEME_REL_TYPE):
+            existing = Path(target).name
+            if existing and existing not in occupied and (theme_dir / existing).exists():
+                return existing, True
+
+    source = theme_dir / 'theme1.xml'
+    if not source.exists():
+        candidates = sorted(theme_dir.glob('theme*.xml')) if theme_dir.is_dir() else []
+        source = candidates[0] if candidates else None
+    if source is None:
+        return None, False
+
+    index = 2
+    while f'theme{index}.xml' in occupied or (theme_dir / f'theme{index}.xml').exists():
+        index += 1
+    target_name = f'theme{index}.xml'
+    theme_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, theme_dir / target_name)
+
+    source_rels = theme_dir / '_rels' / f'{source.name}.rels'
+    if source_rels.is_file():
+        target_rels_dir = theme_dir / '_rels'
+        target_rels_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source_rels, target_rels_dir / f'{target_name}.rels')
+    return target_name, True
+
+
 def _ensure_notes_master(extract_dir: Path, content_types: str) -> str:
-    """Create notes master parts and return updated [Content_Types].xml."""
+    """Create notes master parts with an independent theme and return updated [Content_Types].xml."""
+    presentation_path = extract_dir / 'ppt' / 'presentation.xml'
+    pres_xml = presentation_path.read_text(encoding='utf-8')
+    already_present, insert_pos, pml_prefix, rel_prefix, indent = _plan_notes_master_id_lst_insertion(pres_xml)
+    if re.search(r'</Types\s*>', content_types) is None:
+        raise ValueError('Invalid [Content_Types].xml: missing </Types>')
+
     notes_master_dir = extract_dir / 'ppt' / 'notesMasters'
     notes_master_dir.mkdir(exist_ok=True)
     notes_master_path = notes_master_dir / 'notesMaster1.xml'
     if not notes_master_path.exists():
         notes_master_path.write_text(create_notes_master_xml(), encoding='utf-8')
 
-    theme_dir = extract_dir / 'ppt' / 'theme'
-    theme_name = 'theme1.xml'
-    if not (theme_dir / theme_name).exists():
-        themes = sorted(theme_dir.glob('theme*.xml'))
-        if themes:
-            theme_name = themes[0].name
-
     notes_master_rels_dir = notes_master_dir / '_rels'
     notes_master_rels_dir.mkdir(exist_ok=True)
     notes_master_rels_path = notes_master_rels_dir / 'notesMaster1.xml.rels'
-    notes_master_rels_path.write_text(
-        create_notes_master_rels_xml(theme_name),
-        encoding='utf-8',
-    )
+    theme_name, has_dedicated_theme = _ensure_dedicated_notes_theme(extract_dir, notes_master_rels_path)
+    _upsert_notes_master_theme_rel(notes_master_rels_path, theme_name)
 
     pres_rels_path = extract_dir / 'ppt' / '_rels' / 'presentation.xml.rels'
-    pres_rels = pres_rels_path.read_text(encoding='utf-8')
-    notes_master_rid = None
-    for match in re.finditer(
-        r'<Relationship\s+Id="(rId\d+)"[^>]+Type="http://schemas\.openxmlformats\.org/officeDocument/2006/relationships/notesMaster"[^>]+Target="notesMasters/notesMaster1\.xml"',
-        pres_rels,
-    ):
-        notes_master_rid = match.group(1)
-        break
-    if notes_master_rid is None:
-        notes_master_rid = _append_relationship(
-            pres_rels_path,
-            'http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster',
-            'notesMasters/notesMaster1.xml',
-        )
-
-    presentation_path = extract_dir / 'ppt' / 'presentation.xml'
-    presentation_xml = presentation_path.read_text(encoding='utf-8')
-    if '<p:notesMasterIdLst' not in presentation_xml:
-        notes_master_xml = (
-            f'  <p:notesMasterIdLst>\n'
-            f'    <p:notesMasterId r:id="{notes_master_rid}"/>\n'
-            f'  </p:notesMasterIdLst>'
-        )
-        presentation_xml = presentation_xml.replace(
-            '  </p:sldMasterIdLst>',
-            '  </p:sldMasterIdLst>\n' + notes_master_xml,
-            1,
-        )
-        presentation_path.write_text(presentation_xml, encoding='utf-8')
-
-    notes_master_override = (
-        '  <Override PartName="/ppt/notesMasters/notesMaster1.xml" '
-        'ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml"/>'
+    existing_rids = [
+        rid for rid, target in _rel_targets(pres_rels_path, _NOTES_MASTER_REL_TYPE)
+        if rid and _normalize_pres_target(target) == 'notesMasters/notesMaster1.xml'
+    ]
+    notes_master_rid = existing_rids[0] if existing_rids else _append_relationship(
+        pres_rels_path, _NOTES_MASTER_REL_TYPE, 'notesMasters/notesMaster1.xml',
     )
-    if notes_master_override not in content_types:
-        content_types = content_types.replace('</Types>', notes_master_override + '\n</Types>')
-    return content_types
+
+    if not already_present and insert_pos is not None:
+        is_before_tag = pres_xml[insert_pos:].lstrip(' \t').startswith('<') and not pres_xml[:insert_pos].endswith('sldMasterIdLst>')
+        if indent or '\n' in pres_xml:
+            body = (
+                f'{indent}<{pml_prefix}notesMasterIdLst>\n'
+                f'{indent}  <{pml_prefix}notesMasterId {rel_prefix}id="{notes_master_rid}"/>\n'
+                f'{indent}</{pml_prefix}notesMasterIdLst>'
+            )
+            block = f'{body}\n' if is_before_tag else f'\n{body}'
+        else:
+            block = (
+                f'<{pml_prefix}notesMasterIdLst>'
+                f'<{pml_prefix}notesMasterId {rel_prefix}id="{notes_master_rid}"/>'
+                f'</{pml_prefix}notesMasterIdLst>'
+            )
+        pres_xml = pres_xml[:insert_pos] + block + pres_xml[insert_pos:]
+        presentation_path.write_text(pres_xml, encoding='utf-8')
+
+    if has_dedicated_theme and theme_name:
+        content_types = _add_content_type_override(content_types, f'/ppt/theme/{theme_name}', _THEME_CONTENT_TYPE)
+    return _add_content_type_override(content_types, '/ppt/notesMasters/notesMaster1.xml', _NOTES_MASTER_CONTENT_TYPE)
 
 
 def _insert_default_content_types(content_types: str, entries: list[str]) -> str:

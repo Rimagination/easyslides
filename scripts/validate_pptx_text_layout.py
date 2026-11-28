@@ -46,6 +46,14 @@ OVERLAP_MIN_AREA_IN2 = 0.08
 OFF_SLIDE_TOLERANCE_IN = 0.08
 CONTROL_CONTAINER_MAX_HEIGHT_IN = 1.0
 CONTROL_CENTER_TOLERANCE_IN = 0.05
+ROUNDED_CONTROL_PRSTS = frozenset({
+    "roundrect",
+    "round1rect",
+    "round2samerect",
+    "round2diagrect",
+    "wedgeroundrectcallout",
+    "roundrectangularcallout",
+})
 AffineMatrix = tuple[float, float, float, float, float, float]
 IDENTITY_MATRIX: AffineMatrix = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 PPTX_NS = {
@@ -105,6 +113,8 @@ class ShapeBox:
     h: float
     fill: str | None = None
     prst: str | None = None
+    has_custom_geom: bool = False
+    is_rectangular_cust_geom: bool = False
 
     @property
     def right(self) -> float:
@@ -365,6 +375,104 @@ def _raw_shape_prst(sp: ET.Element) -> str | None:
     return prst.attrib.get("prst") if prst is not None else None
 
 
+def _raw_shape_has_custom_geom(sp: ET.Element) -> bool:
+    return sp.find("p:spPr/a:custGeom", PPTX_NS) is not None
+
+
+def _pt_xy(elem: ET.Element | None) -> tuple[float, float] | None:
+    if elem is None:
+        return None
+    try:
+        return float(elem.attrib["x"]), float(elem.attrib["y"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _raw_shape_is_rectangular_cust_geom(sp: ET.Element) -> bool:
+    """Return True if a:custGeom encodes a closed axis-aligned rectangle or rounded-rect control.
+
+    Open curves and freeform scientific illustration paths return False so they
+    are not mistaken for UI control containers, while closed rectangles and
+    asymmetric rounded-rectangle custGeoms (e.g. convert_rect with rx != ry)
+    remain subject to vertical-centering checks.
+    """
+    paths = sp.findall("p:spPr/a:custGeom/a:pathLst/a:path", PPTX_NS)
+    if len(paths) != 1:
+        return False
+    cmds = list(paths[0])
+    tags = [c.tag.rsplit("}", 1)[-1] for c in cmds]
+    if "close" not in tags or not tags or tags[0] != "moveTo":
+        return False
+    close_idx = tags.index("close")
+    if any(t != "close" for t in tags[close_idx:]):
+        return False
+
+    start = _pt_xy(cmds[0].find("a:pt", PPTX_NS))
+    if start is None:
+        return False
+
+    segments: list[tuple[str, tuple[float, float], tuple[float, float]]] = []
+    points: list[tuple[float, float]] = [start]
+    cur = start
+    for cmd, tag in zip(cmds[1:close_idx], tags[1:close_idx]):
+        if tag == "lnTo":
+            end = _pt_xy(cmd.find("a:pt", PPTX_NS))
+        elif tag == "cubicBezTo":
+            pts = cmd.findall("a:pt", PPTX_NS)
+            end = _pt_xy(pts[-1]) if len(pts) == 3 else None
+        else:
+            return False
+        if end is None:
+            return False
+        segments.append((tag, cur, end))
+        points.append(end)
+        cur = end
+
+    xs = [p[0] for p in points]
+    ys = [p[1] for p in points]
+    min_x, max_x, min_y, max_y = min(xs), max(xs), min(ys), max(ys)
+    span_x, span_y = max_x - min_x, max_y - min_y
+    if span_x <= 0 or span_y <= 0:
+        return False
+    tol = max(1.0, max(span_x, span_y) * 0.02)
+
+    def _on_x_edge(x: float) -> bool:
+        return abs(x - min_x) <= tol or abs(x - max_x) <= tol
+
+    def _on_y_edge(y: float) -> bool:
+        return abs(y - min_y) <= tol or abs(y - max_y) <= tol
+
+    if all(tag == "lnTo" for tag, _, _ in segments):
+        check_segs = list(segments)
+        if abs(cur[0] - start[0]) > tol or abs(cur[1] - start[1]) > tol:
+            check_segs.append(("lnTo", cur, start))
+        if not all(abs(p1[0] - p2[0]) <= tol or abs(p1[1] - p2[1]) <= tol for _, p1, p2 in check_segs):
+            return False
+        corners: list[tuple[float, float]] = []
+        for p in points:
+            if not any(abs(p[0] - q[0]) <= tol and abs(p[1] - q[1]) <= tol for q in corners):
+                corners.append(p)
+        return len(corners) == 4 and all(_on_x_edge(p[0]) and _on_y_edge(p[1]) for p in corners)
+
+    # Asymmetric rounded-rectangle custGeom (4 cubic corner arcs + 4 axis-aligned edges)
+    curves = [seg for seg in segments if seg[0] == "cubicBezTo"]
+    lines = [seg for seg in segments if seg[0] == "lnTo"]
+    if len(curves) != 4 or len(lines) > 4:
+        return False
+    for _, p1, p2 in lines:
+        horiz = abs(p1[1] - p2[1]) <= tol and _on_y_edge(p1[1])
+        vert = abs(p1[0] - p2[0]) <= tol and _on_x_edge(p1[0])
+        if not (horiz or vert):
+            return False
+    for _, p1, p2 in curves:
+        # Each corner arc must bridge an outer horizontal edge and an outer vertical edge.
+        h_to_v = _on_y_edge(p1[1]) and _on_x_edge(p2[0])
+        v_to_h = _on_x_edge(p1[0]) and _on_y_edge(p2[1])
+        if not (h_to_v or v_to_h):
+            return False
+    return True
+
+
 def _measure_text_width_pt(text: str, font_name: str, size_pt: float) -> float:
     font = _load_font(font_name, size_pt)
     return max(
@@ -447,6 +555,8 @@ def _iter_shape_boxes_from_xml(pptx_path: str | Path) -> list[ShapeBox]:
                             h=h,
                             fill=_raw_shape_fill(sp),
                             prst=_raw_shape_prst(sp),
+                            has_custom_geom=_raw_shape_has_custom_geom(sp),
+                            is_rectangular_cust_geom=_raw_shape_is_rectangular_cust_geom(sp),
                         )
                     )
 
@@ -724,8 +834,13 @@ def _is_control_container(shape: ShapeBox) -> bool:
         return False
     if shape.w < 0.25 or shape.w > 8.0:
         return False
+    # Exempt open/non-rectangular freeform paths (a:custGeom) such as inline
+    # scientific illustration curves while still checking closed rectangular /
+    # asymmetric rounded-rectangle custGeoms and all preset geometry controls.
+    if shape.has_custom_geom and not shape.is_rectangular_cust_geom:
+        return False
     fill_luma = _hex_luminance(shape.fill)
-    rounded = (shape.prst or "").lower() in {"roundrect", "roundrectangularcallout"}
+    rounded = (shape.prst or "").lower() in ROUNDED_CONTROL_PRSTS
     dark_or_colored = bool(shape.fill) and (fill_luma is None or fill_luma < 0.92)
     return rounded or dark_or_colored
 

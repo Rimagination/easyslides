@@ -137,8 +137,103 @@ def _nested_text(value: Any) -> str:
     return ""
 
 
+_INTERNAL_TOOL_NAMES = ("scansci-svg", "easyplot", "easyslides", "matplotlib", "ggplot2", "python-pptx")
+_TOOL_PATTERNS = tuple(
+    (name, re.compile(rf"(?<![A-Za-z0-9_./\\-]){re.escape(name)}(?![A-Za-z0-9_/\\-]|\.[A-Za-z0-9_])", re.IGNORECASE))
+    for name in _INTERNAL_TOOL_NAMES
+)
+
+
+def find_leaked_tool_names(text: str, *, allowed_tools: set[str] | list[str] | tuple[str, ...] | None = None) -> list[str]:
+    """Return internal tool names leaked in visible slide text, skipping exempted tools."""
+    allowed = {str(item).strip().lower() for item in (allowed_tools or ()) if str(item).strip()}
+    return [name for name, pat in _TOOL_PATTERNS if name not in allowed and pat.search(text or "")]
+
+
+_ASSET_PATH_RE = re.compile(
+    r"^(?:[a-z][a-z0-9+.-]*://\S+"
+    r"|(?:[A-Za-z]:[\\/])?(?:[\w.\- ()@+~]+[\\/])+[\w.\- ()@+~]+"
+    r"|[\w.\-()@+~]+)\.(?:png|jpe?g|svg|pdf|webp|gif|bmp|tiff?|emf|wmf|pptx|md|json)$",
+    re.I,
+)
+_NON_VISIBLE_KEYS = frozenset({
+    "path", "file", "filename", "file_path", "href", "src", "url",
+    "image_path", "figure_path", "asset_path", "source_id", "source_ids",
+    "kind", "type", "aspect_ratio", "reading_task", "placement", "fact_layout",
+    "flow", "focus", "layout_id", "renderer", "variant", "component_id", "schema_version",
+})
+_CAPTION_KEYS = frozenset({"caption", "title", "note", "legend"})
+
+
 def _visible_slide_text(slide: dict[str, Any]) -> str:
     return " ".join(_nested_text(slide.get(field)) for field in VISIBLE_TEXT_FIELDS)
+
+
+def _visible_strings_excluding_paths(value: Any, *, key_name: str = "") -> list[str]:
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return []
+        if key_name not in _CAPTION_KEYS and _ASSET_PATH_RE.match(text):
+            return []
+        return [text]
+    if isinstance(value, list):
+        return [s for item in value for s in _visible_strings_excluding_paths(item, key_name=key_name)]
+    if isinstance(value, dict):
+        return [
+            s
+            for k, v in value.items()
+            if str(k).lower() not in _NON_VISIBLE_KEYS
+            for s in _visible_strings_excluding_paths(v, key_name=str(k).lower())
+        ]
+    return []
+
+
+def _topic_exempt_tool_names(plan: dict[str, Any]) -> set[str]:
+    """Exempt tool names genuinely mentioned in the deck's title/topic or source titles."""
+    brief = plan.get("academic_brief") if isinstance(plan.get("academic_brief"), dict) else {}
+    sources = plan.get("source_map", [])
+    source_rows = sources.values() if isinstance(sources, dict) else (sources if isinstance(sources, list) else [])
+    fragments = [
+        str(val) for val in (plan.get("title"), plan.get("topic"), plan.get("deck_title"), brief.get("title"), brief.get("topic"))
+        if isinstance(val, str) and val.strip()
+    ] + [str(src.get("title")) for src in source_rows if isinstance(src, dict) and isinstance(src.get("title"), str)]
+    return set(find_leaked_tool_names(" ".join(fragments)))
+
+
+def _composition_caption_entries(composition: Any, base_path: str) -> list[tuple[str, str]]:
+    if not isinstance(composition, dict):
+        return []
+    entries: list[tuple[str, str]] = []
+    if isinstance(composition.get("caption"), str) and composition["caption"].strip():
+        entries.append((f"{base_path}.caption", composition["caption"]))
+    fig = composition.get("figure")
+    if isinstance(fig, dict) and isinstance(fig.get("caption"), str) and fig["caption"].strip():
+        entries.append((f"{base_path}.figure.caption", fig["caption"]))
+    for idx, item in enumerate(composition.get("figures") if isinstance(composition.get("figures"), list) else []):
+        if isinstance(item, dict) and isinstance(item.get("caption"), str) and item["caption"].strip():
+            entries.append((f"{base_path}.figures[{idx}].caption", item["caption"]))
+    return entries
+
+
+def _check_visible_tool_name_leaks(plan: dict[str, Any], slides: list[dict[str, Any]], issues: list[dict[str, str]]) -> None:
+    exempt = _topic_exempt_tool_names(plan)
+    for index, slide in enumerate(slides):
+        path = f"slides[{index}]"
+        reported: set[str] = set()
+        composition = slide.get("composition")
+        for cap_path, cap_text in _composition_caption_entries(composition, f"{path}.composition"):
+            for tool in find_leaked_tool_names(cap_text, allowed_tools=exempt):
+                if tool not in reported:
+                    reported.add(tool)
+                    issues.append(issue("AQA-TOOL-NAME-LEAK", "warning", f"visible figure caption leaks internal tool name {tool!r}", cap_path))
+        visible = [s for f in VISIBLE_TEXT_FIELDS for s in _visible_strings_excluding_paths(slide.get(f))]
+        if isinstance(composition, dict):
+            visible.extend(_visible_strings_excluding_paths(composition))
+        for tool in find_leaked_tool_names(" ".join(visible), allowed_tools=exempt):
+            if tool not in reported:
+                reported.add(tool)
+                issues.append(issue("AQA-TOOL-NAME-LEAK", "warning", f"visible slide text leaks internal tool name {tool!r}", path))
 
 
 def _defense_section(slide: dict[str, Any]) -> str:
@@ -697,6 +792,8 @@ def run_academic_qa(plan: dict[str, Any], *, repo_root: Path | str | None = None
                         f"{path}.evidence_sources",
                     )
                 )
+
+    _check_visible_tool_name_leaks(plan, slides, issues)
 
     profile_rules = set(profile.get("required_rules", [])) | set(profile.get("recommended_rules", []))
     if (

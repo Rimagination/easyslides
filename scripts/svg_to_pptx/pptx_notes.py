@@ -201,8 +201,13 @@ def create_notes_master_xml() -> str:
 </p:notesMaster>'''
 
 
-def create_notes_master_rels_xml(theme_name: str = "theme1.xml") -> str:
+def create_notes_master_rels_xml(theme_name: str | None = "theme1.xml") -> str:
     """Create relationships for the shared notes master."""
+    if not theme_name:
+        return (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>'
+        )
     return f'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/{theme_name}"/>
