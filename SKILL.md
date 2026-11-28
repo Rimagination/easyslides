@@ -828,6 +828,10 @@ python scripts/chart_library.py search "trend" --limit 10
 python scripts/component_selector.py query --content-shape chart --limit 10
 ```
 
+### Optional Companion Visual Skills
+
+EasySlides has zero mandatory external skill dependencies. When optional companion skills (`easyplot` for quantitative plots, `scansci-svg` for scientific mechanism/apparatus and conceptual schematics) are installed, use `python scripts/easyslides.py companion detect|route|handoff|check-svg --json` and follow [references/companion-skills.md](references/companion-skills.md) for 1:1 slide-slot physical sizing, projection font floors, original-figure protection, non-empirical schematic labeling, and DrawingML-vs-PNG embed checks.
+
 ### Card Component Library
 
 ### PPT Master Page Recipe Library

@@ -185,6 +185,7 @@ Files:
 - `scripts/visual_review.py`
 - `scripts/create_brand.py`
 - `scripts/image_reconstruction_pipeline.py`
+- `scripts/companion_skills.py`
 - `scripts/visual_measure_gate.py`
 - supporting conversion, rendering, QA, and asset scripts
 
@@ -501,6 +502,10 @@ Core gates:
 - `scripts/compare_source_render.py`
 - `scripts/pptx_visual_diff.py`
 - `scripts/visual_measure_gate.py`
+
+Optional companion integration (zero mandatory external dependencies; never blocks core delivery when companion skills are absent):
+
+- `scripts/companion_skills.py` (optional companion-skill discovery, visual routing, 1:1 projection handoff, and pre-embed SVG audit; see `references/companion-skills.md`)
 
 The unified gate is:
 
