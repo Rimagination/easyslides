@@ -46,7 +46,16 @@ OVERLAP_MIN_AREA_IN2 = 0.08
 OFF_SLIDE_TOLERANCE_IN = 0.08
 CONTROL_CONTAINER_MAX_HEIGHT_IN = 1.0
 CONTROL_CENTER_TOLERANCE_IN = 0.05
+ROUNDED_CONTROL_PRSTS = frozenset({
+    "roundrect",
+    "round1rect",
+    "round2samerect",
+    "round2diagrect",
+    "wedgeroundrectcallout",
+    "roundrectangularcallout",
+})
 AffineMatrix = tuple[float, float, float, float, float, float]
+Point = tuple[float, float]
 IDENTITY_MATRIX: AffineMatrix = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 PPTX_NS = {
     "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
@@ -105,6 +114,8 @@ class ShapeBox:
     h: float
     fill: str | None = None
     prst: str | None = None
+    has_custom_geom: bool = False
+    is_rectangular_cust_geom: bool = False
 
     @property
     def right(self) -> float:
@@ -365,6 +376,124 @@ def _raw_shape_prst(sp: ET.Element) -> str | None:
     return prst.attrib.get("prst") if prst is not None else None
 
 
+def _raw_shape_has_custom_geom(sp: ET.Element) -> bool:
+    return sp.find("p:spPr/a:custGeom", PPTX_NS) is not None
+
+
+def _pt_xy(elem: ET.Element | None) -> Point | None:
+    if elem is None:
+        return None
+    try:
+        x, y = float(elem.attrib["x"]), float(elem.attrib["y"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return (x, y) if math.isfinite(x) and math.isfinite(y) else None
+
+
+def _raw_shape_is_rectangular_cust_geom(sp: ET.Element) -> bool:
+    """Return True if a:custGeom encodes a closed axis-aligned rectangle or rounded-rect control.
+
+    Open curves and freeform scientific illustration paths return False so they
+    are not mistaken for UI control containers, while closed rectangles and
+    asymmetric rounded-rectangle custGeoms (e.g. convert_rect with rx != ry)
+    remain subject to vertical-centering checks.
+    """
+    paths = sp.findall("p:spPr/a:custGeom/a:pathLst/a:path", PPTX_NS)
+    if len(paths) != 1:
+        return False
+    cmds = list(paths[0])
+    tags = [c.tag.rsplit("}", 1)[-1] for c in cmds]
+    if "close" not in tags or not tags or tags[0] != "moveTo":
+        return False
+    close_idx = tags.index("close")
+    if any(t != "close" for t in tags[close_idx:]):
+        return False
+
+    start = _pt_xy(cmds[0].find("a:pt", PPTX_NS))
+    if start is None:
+        return False
+
+    lines: list[tuple[Point, Point]] = []
+    curves: list[tuple[Point, Point, Point, Point]] = []
+    points = [start]
+    cur = start
+    for cmd, tag in zip(cmds[1:close_idx], tags[1:close_idx]):
+        segment_points = []
+        for node in cmd.findall("a:pt", PPTX_NS):
+            point = _pt_xy(node)
+            if point is None:
+                return False
+            segment_points.append(point)
+        if tag == "lnTo" and len(segment_points) == 1:
+            (end,) = segment_points
+            if cur != end:
+                lines.append((cur, end))
+        elif tag == "cubicBezTo" and len(segment_points) == 3:
+            control1, control2, end = segment_points
+            curves.append((cur, control1, control2, end))
+        else:
+            return False
+        points.append(end)
+        cur = end
+
+    xs = [p[0] for p in points]
+    ys = [p[1] for p in points]
+    min_x, max_x, min_y, max_y = min(xs), max(xs), min(ys), max(ys)
+    span_x, span_y = max_x - min_x, max_y - min_y
+    if span_x <= 0 or span_y <= 0:
+        return False
+    # A wide rectangle's horizontal tolerance must not collapse its vertical corners.
+    tol_x, tol_y = span_x * 0.02, span_y * 0.02
+
+    def _same_point(a: Point, b: Point) -> bool:
+        return abs(a[0] - b[0]) <= tol_x and abs(a[1] - b[1]) <= tol_y
+
+    def _on_x_edge(x: float) -> bool:
+        return abs(x - min_x) <= tol_x or abs(x - max_x) <= tol_x
+
+    def _on_y_edge(y: float) -> bool:
+        return abs(y - min_y) <= tol_y or abs(y - max_y) <= tol_y
+
+    if not _same_point(cur, start):
+        lines.append((cur, start))
+    for p1, p2 in lines:
+        horiz = abs(p1[1] - p2[1]) <= tol_y and _on_y_edge(p1[1])
+        vert = abs(p1[0] - p2[0]) <= tol_x and _on_x_edge(p1[0])
+        if not (horiz or vert):
+            return False
+
+    if not curves:
+        corners: list[Point] = []
+        for p in points:
+            if not any(_same_point(p, q) for q in corners):
+                corners.append(p)
+        return len(corners) == 4 and all(_on_x_edge(p[0]) and _on_y_edge(p[1]) for p in corners)
+
+    # A rounded rectangle has straight sides and one tangent arc at each corner.
+    if len(curves) != 4 or not 1 <= len(lines) <= 4:
+        return False
+    arc_corners: set[tuple[bool, bool]] = set()
+    for p1, control1, control2, p2 in curves:
+        for axis, tol in ((0, tol_x), (1, tol_y)):
+            low, high = sorted((p1[axis], p2[axis]))
+            if any(not low - tol <= point[axis] <= high + tol for point in (control1, control2)):
+                return False
+        if (
+            _on_y_edge(p1[1]) and _on_x_edge(p2[0])
+            and abs(p1[1] - control1[1]) <= tol_y and abs(p2[0] - control2[0]) <= tol_x
+        ):
+            corner_x, corner_y = p2[0], p1[1]
+        elif (
+            _on_x_edge(p1[0]) and _on_y_edge(p2[1])
+            and abs(p1[0] - control1[0]) <= tol_x and abs(p2[1] - control2[1]) <= tol_y
+        ):
+            corner_x, corner_y = p1[0], p2[1]
+        else:
+            return False
+        arc_corners.add((corner_x - min_x > span_x / 2, corner_y - min_y > span_y / 2))
+    return len(arc_corners) == 4
+
+
 def _measure_text_width_pt(text: str, font_name: str, size_pt: float) -> float:
     font = _load_font(font_name, size_pt)
     return max(
@@ -447,6 +576,8 @@ def _iter_shape_boxes_from_xml(pptx_path: str | Path) -> list[ShapeBox]:
                             h=h,
                             fill=_raw_shape_fill(sp),
                             prst=_raw_shape_prst(sp),
+                            has_custom_geom=_raw_shape_has_custom_geom(sp),
+                            is_rectangular_cust_geom=_raw_shape_is_rectangular_cust_geom(sp),
                         )
                     )
 
@@ -724,8 +855,13 @@ def _is_control_container(shape: ShapeBox) -> bool:
         return False
     if shape.w < 0.25 or shape.w > 8.0:
         return False
+    # Exempt open/non-rectangular freeform paths (a:custGeom) such as inline
+    # scientific illustration curves while still checking closed rectangular /
+    # asymmetric rounded-rectangle custGeoms and all preset geometry controls.
+    if shape.has_custom_geom and not shape.is_rectangular_cust_geom:
+        return False
     fill_luma = _hex_luminance(shape.fill)
-    rounded = (shape.prst or "").lower() in {"roundrect", "roundrectangularcallout"}
+    rounded = (shape.prst or "").lower() in ROUNDED_CONTROL_PRSTS
     dark_or_colored = bool(shape.fill) and (fill_luma is None or fill_luma < 0.92)
     return rounded or dark_or_colored
 
