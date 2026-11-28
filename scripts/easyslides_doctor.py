@@ -14,10 +14,12 @@ from pathlib import Path
 from typing import Any
 
 try:
+    from scripts.companion_skills import detect_companion_skills
     from scripts.image_acquisition import detect_imagegen_capability, detect_imagegen_skill
     from scripts.theme_tokens import validate_tokens, resolve_template_tokens
     from scripts.template_capabilities import validate_capability_profile
 except ModuleNotFoundError:  # pragma: no cover
+    from companion_skills import detect_companion_skills
     from image_acquisition import detect_imagegen_capability, detect_imagegen_skill
     from theme_tokens import validate_tokens, resolve_template_tokens
     from template_capabilities import validate_capability_profile
@@ -134,6 +136,7 @@ def build_report(*, host_native_imagegen: bool = False, image_input: str = "unkn
             "mode": capability["mode"],
         },
         "templates": _template_checks(),
+        "companion_skills": detect_companion_skills(repo_root=ROOT),
     }
     template_failures = sum(row.get("status") != "pass" for row in checks["templates"])
     blockers = []

@@ -248,10 +248,15 @@ During generation, match the reviewed logo variant and placement to the page
 role, existing frame, and background contrast. Add it without another approval
 round once identity is established; record consistent assets per page role.
 
+## Optional companion visual skills
+
+Optional companion skills (`easyplot`, `scansci-svg`) are never required and degrade cleanly to native EasySlides charts/diagrams when absent. When installed, use `python scripts/easyslides.py companion detect|route|handoff|check-svg --json` and follow [references/companion-skills.md](../../references/companion-skills.md) for 1:1 slot sizing, palette sync, non-empirical schematic labeling, and pre-embed SVG audits.
+
 ## Common command entry points
 
 ```powershell
 python scripts/easyslides.py --help
+python scripts/easyslides.py companion --help
 python scripts/easyslides.py clarify --help
 python scripts/easyslides.py project --help
 python scripts/easyslides.py source-to-md --help

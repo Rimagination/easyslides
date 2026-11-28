@@ -204,3 +204,13 @@ The generated image should be quiet, wide, palette-consistent, and free of
 text, logos, watermarks, and dense detail. Cover and ending images may share a
 visual family, but should be separate resources so the ending can feel more
 spacious and reflective.
+
+## Optional companion visual skills
+
+For quantitative scientific plots or editable mechanism, apparatus, and conceptual
+schematics when optional companion skills (`easyplot`, `scansci-svg`) are installed,
+see [companion-skills.md](companion-skills.md) and run
+`python scripts/easyslides.py companion handoff` and `companion check-svg` before
+embedding. Primary empirical figures from source papers remain protected,
+conceptual/theoretical diagrams must carry explicit non-empirical schematic labels,
+and pure text/matrix layouts stay native.
