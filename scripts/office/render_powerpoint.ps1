@@ -8,7 +8,10 @@ param(
 
     [Parameter(Mandatory = $true)]
     [ValidateRange(36, 600)]
-    [int]$Dpi
+    [int]$Dpi,
+
+    [Parameter(Mandatory = $false)]
+    [string]$Slides = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -55,7 +58,30 @@ try {
     $slideHeight = [double]$presentation.PageSetup.SlideHeight
     $widthPixels = [int][Math]::Round(($slideWidth / 72.0) * $Dpi)
     $heightPixels = [int][Math]::Round(($slideHeight / 72.0) * $Dpi)
-    $presentation.Export($OutputDir, "PNG", $widthPixels, $heightPixels)
+
+    if (-not [string]::IsNullOrWhiteSpace($Slides)) {
+        $totalSlides = [int]$presentation.Slides.Count
+        $indices = @()
+        foreach ($token in ($Slides -split ',')) {
+            $trimmed = $token.Trim()
+            if (-not $trimmed) { continue }
+            $idx = [int]$trimmed
+            if ($idx -lt 1 -or $idx -gt $totalSlides) {
+                throw "Requested slide index $idx is out of range (1..$totalSlides)."
+            }
+            $indices += $idx
+        }
+        if ($indices.Count -eq 0) {
+            throw "No valid slide indices supplied to -Slides."
+        }
+        foreach ($idx in $indices) {
+            $targetPng = Join-Path $OutputDir ("slide_{0:D3}.png" -f $idx)
+            $presentation.Slides.Item($idx).Export($targetPng, "PNG", $widthPixels, $heightPixels)
+        }
+    }
+    else {
+        $presentation.Export($OutputDir, "PNG", $widthPixels, $heightPixels)
+    }
 
     # The filename is localized by Office (for example, 幻灯片1.PNG in a
     # Chinese installation), so only the PNG extension is authoritative.

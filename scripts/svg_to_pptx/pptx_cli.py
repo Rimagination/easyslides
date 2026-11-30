@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import sys
+import json
+import re
 import shutil
 import argparse
+import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
 
@@ -23,6 +26,113 @@ except ImportError:
 
 def _as_dict(value: object) -> dict:
     return value if isinstance(value, dict) else {}
+
+
+_ACADEMIC_GENERAL_IDS = {'academic_general', 'academic_paper', 'academic_paper_report'}
+
+
+def _project_uses_academic_general(project_path: Path) -> bool:
+    """Return True when the project explicitly targets the native academic_general contract."""
+    plan_path = project_path / 'deck_plan.json'
+    if plan_path.is_file():
+        try:
+            plan = json.loads(plan_path.read_text(encoding='utf-8-sig'))
+            if isinstance(plan, dict):
+                if plan.get('authoring_contract') == 'academic_native.v1':
+                    return True
+                if str(plan.get('template_id') or '').strip() in _ACADEMIC_GENERAL_IDS:
+                    return True
+        except Exception:
+            pass
+    clarify_path = project_path / 'clarification_request.json'
+    if clarify_path.is_file():
+        try:
+            req = json.loads(clarify_path.read_text(encoding='utf-8-sig'))
+            if isinstance(req, dict):
+                decisions = _as_dict(req.get('decisions'))
+                if (
+                    decisions.get('production_scheme') == 'direct_editable'
+                    and str(decisions.get('template_id') or '').strip() in _ACADEMIC_GENERAL_IDS
+                ):
+                    return True
+        except Exception:
+            pass
+    return False
+
+
+def _parse_font_size_px(node: ET.Element) -> float | None:
+    raw = node.get('font-size')
+    if not raw:
+        style = node.get('style') or ''
+        match = re.search(r'font-size\s*:\s*([0-9.]+)(px|pt)?', style)
+        if not match:
+            return None
+        val, unit = float(match.group(1)), (match.group(2) or 'px')
+        return val * (4.0 / 3.0) if unit == 'pt' else val
+    match = re.match(r'\s*([0-9.]+)\s*(px|pt)?', raw)
+    if not match:
+        return None
+    val, unit = float(match.group(1)), (match.group(2) or 'px')
+    return val * (4.0 / 3.0) if unit == 'pt' else val
+
+
+def check_academic_template_bypass(project_path: Path, svg_files: list[Path]) -> list[str]:
+    """Detect when an academic_general project bypassed semantic-render with hand-written card-soup SVGs."""
+    if not _project_uses_academic_general(project_path) or not svg_files:
+        return []
+    warnings: list[str] = []
+    svg_dir = svg_files[0].parent
+    manifest_path = svg_dir / 'render_manifest.json'
+    if not manifest_path.is_file():
+        warnings.append(
+            f"academic_general project is exporting SVGs from {svg_dir.name}/ without render_manifest.json; "
+            "render through `easyslides.py semantic-render` or `easyslides.py academic-build` instead of hand-writing free-form SVGs."
+        )
+    rounded_card_slides: list[str] = []
+    tiny_text_slides: list[str] = []
+    for svg_path in svg_files:
+        try:
+            root = ET.parse(svg_path).getroot()
+        except Exception:
+            continue
+        rounded_cards = 0
+        tiny_body_texts = 0
+        for node in root.iter():
+            tag = node.tag.rsplit('}', 1)[-1]
+            if tag == 'rect':
+                rx_raw = node.get('rx') or node.get('ry') or '0'
+                try:
+                    rx = float(re.match(r'[0-9.]+', rx_raw).group()) if re.match(r'[0-9.]+', rx_raw) else 0.0
+                    w = float(node.get('width') or 0)
+                    h = float(node.get('height') or 0)
+                except ValueError:
+                    rx, w, h = 0.0, 0.0, 0.0
+                if rx >= 4.0 and w >= 120.0 and h >= 50.0 and node.get('data-slot') is None:
+                    rounded_cards += 1
+            elif tag == 'text':
+                role = (node.get('data-text-role') or '').lower()
+                slot = (node.get('data-slot') or '').upper()
+                if role in {'caption', 'source', 'page_number'} or slot in {'SOURCE', 'PAGE_NUM'}:
+                    continue
+                size_px = _parse_font_size_px(node)
+                text_content = ''.join(node.itertext()).strip()
+                if size_px is not None and size_px < 18.0 and len(text_content) >= 6:
+                    tiny_body_texts += 1
+        if rounded_cards >= 6:
+            rounded_card_slides.append(f"{svg_path.name} ({rounded_cards} cards)")
+        if tiny_body_texts >= 4:
+            tiny_text_slides.append(f"{svg_path.name} ({tiny_body_texts} tiny texts <13.5pt)")
+    if rounded_card_slides:
+        warnings.append(
+            "Detected repeated rounded-card chrome forbidden by academic_general rules: "
+            + ", ".join(rounded_card_slides[:5])
+        )
+    if tiny_text_slides:
+        warnings.append(
+            "Detected undersized body text (<13.5pt) violating the 28/20/18/16pt hierarchy: "
+            + ", ".join(tiny_text_slides[:5])
+        )
+    return warnings
 
 
 def _recorded_narration_on_click_slides(
@@ -213,6 +323,9 @@ Recorded narration:
     parser.add_argument('--workers', type=int, default=None,
                         help='Parallel workers for SVG→PNG pre-rendering. '
                              'Default: min(cpu, pages, 8). Set 1 for sequential.')
+    parser.add_argument('--strict-academic-template', action='store_true',
+                        help='Fail export if an academic_general project bypassed semantic-render '
+                             'or violates card-free / typography guardrails.')
 
     args = parser.parse_args()
 
@@ -269,6 +382,18 @@ Recorded narration:
     if not ref_files:
         print("Error: No SVG files found")
         sys.exit(1)
+
+    bypass_warnings = check_academic_template_bypass(project_path, native_files or ref_files)
+    if bypass_warnings:
+        for warning in bypass_warnings:
+            print(f"  [warn][academic-guard] {warning}", file=sys.stderr)
+        if args.strict_academic_template:
+            print(
+                "Error: Export blocked by --strict-academic-template. "
+                "Render via `easyslides.py semantic-render` or `easyslides.py academic-build`.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 

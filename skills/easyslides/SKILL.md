@@ -256,6 +256,8 @@ Optional companion skills (`easyplot`, `scansci-svg`) are never required and deg
 
 ```powershell
 python scripts/easyslides.py --help
+python scripts/easyslides.py academic-build --help
+python scripts/easyslides.py academic-gate --help
 python scripts/easyslides.py companion --help
 python scripts/easyslides.py clarify --help
 python scripts/easyslides.py project --help

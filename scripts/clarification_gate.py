@@ -817,6 +817,70 @@ def answer_clarification_request(
     return _refresh_round(request)
 
 
+def amend_clarification_request(
+    request: dict[str, Any],
+    answers: dict[str, str],
+    *,
+    amended_by: str = "user:amendment",
+    reason: str | None = None,
+) -> dict[str, Any]:
+    """Record an explicit post-confirmation user amendment with an audit trail."""
+    if not answers:
+        raise ClarificationError("amend requires at least one --answer FIELD=VALUE pair")
+    report = validate_clarification_request(request)
+    if report["status"] != "pass":
+        raise ClarificationError("cannot amend an invalid clarification request")
+    if request.get("status") != "confirmed":
+        raise ClarificationError(f"cannot amend a {request.get('status')} request; use answer before confirmation")
+
+    updated = copy.deepcopy(request)
+    by_id = {str(item["id"]): item for item in updated["question_bank"]}
+    next_answers = dict(updated.get("answers", {}))
+    changes: dict[str, dict[str, Any]] = {}
+    for question_id, option_id in answers.items():
+        if question_id not in by_id:
+            raise ClarificationError(f"unknown question id: {question_id}")
+        question = by_id[question_id]
+        if question.get("input_type") == "text":
+            if not isinstance(option_id, str) or not option_id.strip():
+                raise ClarificationError(f"empty text answer for {question_id}")
+            resolved_value = option_id
+        else:
+            valid_options = {str(option["id"]) for option in question["options"]}
+            if option_id in {"recommended", "recommendation", "按推荐"}:
+                option_id = str(question["recommended_option_id"])
+            if (
+                option_id not in valid_options
+                and not (question_id == "production_scheme" and option_id in PRODUCTION_SCHEMES)
+                and not (question_id == "theme_image_source" and option_id in THEME_IMAGE_SOURCES)
+                and not (question.get("allow_custom_hex") and _valid_academic_paper_theme(option_id))
+            ):
+                raise ClarificationError(f"invalid option {option_id!r} for question {question_id!r}")
+            resolved_value = option_id
+        previous = next_answers.get(question_id)
+        next_answers[question_id] = resolved_value
+        changes[str(question["field"])] = {"from": previous, "to": resolved_value}
+
+    updated["answers"] = next_answers
+    decisions = dict(updated.get("decisions", {}))
+    for question in updated["question_bank"]:
+        question_id = str(question["id"])
+        if question_id in next_answers:
+            decisions[str(question["field"])] = next_answers[question_id]
+    updated["decisions"] = decisions
+    now = _now()
+    origins = updated.setdefault("answer_origins", {})
+    for question_id in answers:
+        origins[question_id] = {"by": amended_by, "at": now}
+    updated["last_answered_by"] = amended_by
+    amendments = updated.setdefault("amendments", [])
+    record: dict[str, Any] = {"at": now, "by": amended_by, "changes": changes}
+    if reason:
+        record["reason"] = reason
+    amendments.append(record)
+    return _refresh_round(updated)
+
+
 def require_confirmed(request_path: str | Path) -> dict[str, Any]:
     path = Path(request_path)
     if not path.exists():
@@ -869,6 +933,12 @@ def build_parser() -> argparse.ArgumentParser:
     answer.add_argument("request", type=Path)
     answer.add_argument("--answer", action="append", default=[], help="Answer as QUESTION_ID=OPTION_ID. Repeatable.")
     answer.add_argument("--by", default="user", help="Answer source label.")
+
+    amend = subparsers.add_parser("amend", help="Record an explicit post-confirmation user amendment with an audit trail.")
+    amend.add_argument("request", type=Path)
+    amend.add_argument("--answer", action="append", default=[], help="Amendment as QUESTION_ID=VALUE. Repeatable.")
+    amend.add_argument("--by", default="user:amendment", help="Amendment source label.")
+    amend.add_argument("--reason", default=None, help="Optional short reason for the amendment.")
 
     require = subparsers.add_parser("require", help="Exit successfully only when a request is confirmed.")
     require.add_argument("request", type=Path)
@@ -947,6 +1017,17 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "answer":
             request = _read_json(args.request)
             updated = answer_clarification_request(request, _parse_answers(args.answer), confirmed_by=args.by)
+            _write_json(args.request, updated)
+            print(json.dumps(updated, ensure_ascii=False, indent=2))
+            return 0
+        if args.command == "amend":
+            request = _read_json(args.request)
+            updated = amend_clarification_request(
+                request,
+                _parse_answers(args.answer),
+                amended_by=args.by,
+                reason=args.reason,
+            )
             _write_json(args.request, updated)
             print(json.dumps(updated, ensure_ascii=False, indent=2))
             return 0

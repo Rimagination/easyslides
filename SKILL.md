@@ -153,22 +153,20 @@ can override it; do not rewrite verbatim source quotations or archived files.
 
 ## Core Capabilities
 
-1. **Create from scratch**: Source content → SVG pages → DrawingML shapes → editable PPTX
+1. **Official native academic authoring (default)**: Confirmed brief → `deck_plan.json` (`academic_native.v1`) → `easyslides.py academic-build` (contract + lock + batch-checked atomic `semantic-render` + native DrawingML PPTX + layout QA) → real PowerPoint render review + `academic-gate`. The official template set is `academic_general` (native default), `academic_classic`, `academic_scqa`, `defense_leftnav`, `defense_topnav`, `literature_minimal`, `nsfc_defense`, and `thu_speech`; `templates/template_policy.json` is authoritative.
 2. **Edit existing PPTX**: Unpack → edit XML → validate → repack
 3. **HTML/JSX authoring path**: Use HTML/JSX as an experimental upstream authoring layer, then normalize into EasySlides-compatible SVG or shape IR before the existing DrawingML backend
-4. **Academic scenario/template system**: Scenario-first academic planning with template-extensible output. The official template set is `academic_general` (native default), `academic_classic`, `academic_scqa`, `defense_leftnav`, `defense_topnav`, `literature_minimal`, `nsfc_defense`, and `thu_speech`; `templates/template_policy.json` is authoritative.
+4. **Create from scratch (non-academic / explicit free-design SVG)**: Source content → SVG pages → DrawingML shapes → editable PPTX (never use free-form hand-written SVGs or rounded-card chrome to bypass `academic_general`'s semantic renderer)
 5. **71 visualization templates**: Charts, infographics, diagrams, strategic frameworks, and tables
 6. **11,635 icons**: Six SVG icon families for consistent academic and business visuals, with `lucide` preferred for new generic icons and emoji replacement
 7. **Template Asset Bank**: Convert many real PPTX templates into exact-reuse slide modules for manual-template-substitution quality
-8. **PPT Master Page Recipe Library**: whole-page SVG layout archetypes with fixed regions, text slots, diversity rules, and strict SVG slot measurement
-9. **Card Component Library**: 13 fixed-size card styles plus PPT Master-style visual recipes with slot capacity contracts, agent selection rules, prompt skeletons, and PPTX preview export
-10. **PPT Master compatibility mode**: Strict serial Strategist/Executor workflow, hand-written SVG pages, native DrawingML export, rebuildable backups, and gate checks via `scripts/ppt_master_pipeline.py`
-11. **Native PPTX template fill route**: Raw PowerPoint templates route to `workflows/template-fill-pptx.md` instead of the SVG pipeline.
-12. **Native PPTX enhancement route**: Finished decks route to `workflows/native-enhance-pptx.md` for notes/audio/timing/transition patches without visible-slide regeneration.
-13. **Confirmation page**: Package deck-plan assumptions with `scripts/confirm_ui.py` before visual execution when the user wants a reviewable confirmation page.
-14. **Visual review package**: Render or reuse slide PNGs through `scripts/visual_review.py` to produce a review manifest, local HTML page, and contact sheet.
-15. **Brand presets**: Register reusable palette/typography/logo inputs with `scripts/create_brand.py` under `templates/brands/`.
-16. **Clarification gate**: Resolve result-affecting ambiguity through explicit user choices before route selection and execution.
+8. **Legacy / explicit-opt-in PPT Master & Card libraries** *(opt-in only; do not use for default `academic_general` decks)*: PPT Master Page Recipe Library, Card Component Library (13 fixed-size card styles), and PPT Master compatibility mode (`scripts/ppt_master_pipeline.py`) — activate only when the user explicitly requests PPT Master compatibility or card-grid styling
+9. **Native PPTX template fill route**: Raw PowerPoint templates route to `workflows/template-fill-pptx.md` instead of the SVG pipeline.
+10. **Native PPTX enhancement route**: Finished decks route to `workflows/native-enhance-pptx.md` for notes/audio/timing/transition patches without visible-slide regeneration.
+11. **Confirmation page**: Package deck-plan assumptions with `scripts/confirm_ui.py` before visual execution when the user wants a reviewable confirmation page.
+12. **Visual review package**: Render or reuse slide PNGs through `scripts/visual_review.py` to produce a review manifest, local HTML page, and contact sheet.
+13. **Brand presets**: Register reusable palette/typography/logo inputs with `scripts/create_brand.py` under `templates/brands/`.
+14. **Clarification gate**: Resolve result-affecting ambiguity through explicit user choices before route selection and execution (and record post-confirmation user updates via `easyslides.py clarify amend`).
 
 ## Backend-Centered Architecture
 

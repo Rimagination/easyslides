@@ -116,8 +116,14 @@ def _text(parent, x, y, w, h, value, *, role='body', bold=False, color='#17251F'
     size = {'body': 24, 'body_heading': 24, 'secondary': 64 / 3, 'caption': 56 / 3, 'display': 40, 'formula': 32}[role]
     lines = _wrap(value, w, size)
     step = size * 1.3
-    if len(lines) * step > h + 1 or any(estimate_text_width_px(v, size) > w for v in lines):
-        raise ValueError(f'Text exceeds {role} capacity; shorten or change composition, never shrink: {str(value)[:65]}')
+    needed_h = len(lines) * step
+    max_line_w = max((estimate_text_width_px(v, size) for v in lines), default=0.0)
+    if needed_h > h + 1 or max_line_w > w:
+        raise ValueError(
+            f'Text exceeds {role} capacity (width {max_line_w:.0f}/{w:.0f}px, '
+            f'height {needed_h:.0f}/{h:.0f}px, lines={len(lines)}); '
+            f'shorten or change composition, never shrink: {str(value)[:65]}'
+        )
     anchor, offset = {'left': ('start', 0), 'center': ('middle', w / 2), 'right': ('end', w)}[align]
     tx = x + offset
     baseline = y + size + ((h-len(lines)*step)/2 if valign == 'middle' else 0)

@@ -90,6 +90,27 @@ def review_status(pptx: Path, render_receipt: Path, review: dict | None, image_i
             'reviewer':review.get('reviewer') if review else None,'issues':issues,'pptx_sha256':digest}
 
 
+def _discover_render_receipt(project: Path) -> Path:
+    candidates = (
+        project / 'reports' / 'rendered_png_report.json',
+        project / 'reports' / 'render_report.json',
+        project / 'render_report.json',
+        project / 'reports' / 'rendered_png' / 'render_receipt.json',
+        project / 'rendered' / 'render_receipt.json',
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return project / 'render_report.json'
+
+
+def _discover_review_path(project: Path) -> Path | None:
+    for candidate in (project / 'reports' / 'visual_review.json', project / 'visual_review.json'):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('project',type=Path)
@@ -106,8 +127,10 @@ def main(argv=None):
     geometry=validate_native_geometry(args.pptx,svg_dir)
     academic=run_academic_qa_file(plan,repo_root=Path(__file__).resolve().parents[1])
     text=validate_pptx_text_layout(args.pptx)
-    review=json.loads(args.review.read_text(encoding='utf-8')) if args.review else None
-    visual=review_status(args.pptx,args.render_receipt or project/'render_report.json',review,args.image_input)
+    review_path = args.review or (_discover_review_path(project) if args.image_input == 'available' else None)
+    review=json.loads(review_path.read_text(encoding='utf-8')) if review_path and review_path.is_file() else None
+    receipt_path = args.render_receipt or _discover_render_receipt(project)
+    visual=review_status(args.pptx,receipt_path,review,args.image_input)
     structural=all(r['status'] not in {'fail'} for r in (geometry,academic,text))
     ready=structural and visual['status']=='pass'
     report={'schema_version':'easyslides.academic_native_delivery.v1','status':'pass' if ready else 'needs_visual_review' if structural else 'fail',

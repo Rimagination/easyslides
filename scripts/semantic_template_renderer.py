@@ -15,6 +15,7 @@ import json
 import math
 import re
 import shutil
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -58,6 +59,31 @@ class SemanticTemplateError(ValueError):
 
 class SlotCapacityError(SemanticTemplateError):
     pass
+
+
+def _format_batch_error_lines(errors: list[dict[str, Any]]) -> str:
+    lines: list[str] = []
+    for err in errors:
+        page_label = err.get("page") or f"slide {err.get('slide')}"
+        layout_suffix = f"/{err['layout_id']}" if err.get("layout_id") else ""
+        lines.append(f"  - [{page_label}{layout_suffix}] {err['message']}")
+    return "\n".join(lines)
+
+
+class SemanticTemplateBatchError(SemanticTemplateError):
+    """Raised when multiple slides fail semantic rendering in one batch pass."""
+
+    def __init__(self, errors: list[dict[str, Any]]) -> None:
+        self.errors = errors
+        super().__init__(f"{len(errors)} slide(s) failed semantic rendering:\n{_format_batch_error_lines(errors)}")
+
+
+class SlotCapacityBatchError(SlotCapacityError):
+    """Raised when multiple slides fail specifically due to slot capacity errors."""
+
+    def __init__(self, errors: list[dict[str, Any]]) -> None:
+        self.errors = errors
+        super().__init__(f"{len(errors)} slide(s) failed slot capacity checks:\n{_format_batch_error_lines(errors)}")
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -424,14 +450,21 @@ def _validate_capacity(slot: dict[str, Any], value: Any) -> list[str]:
     max_lines = int(slot.get("max_lines") or 1)
     max_chars = int(slot.get("max_chars_per_line") or 20)
     max_codepoints = slot.get("max_codepoints")
-    if max_codepoints is not None and any(len(line) > int(max_codepoints) for line in lines):
-        raise SlotCapacityError(
-            f"slot {slot.get('slot_id')!r} exceeds its {max_codepoints}-character limit"
-        )
-    if slot.get("require_explicit_line_breaks") and any(_visual_length(line) > max_chars for line in lines):
-        raise SlotCapacityError(
-            f"slot {slot.get('slot_id')!r} needs explicit line breaks within {max_chars} characters per line"
-        )
+    if max_codepoints is not None:
+        for line in lines:
+            if len(line) > int(max_codepoints):
+                raise SlotCapacityError(
+                    f"slot {slot.get('slot_id')!r} exceeds its {max_codepoints}-character limit "
+                    f"(got {len(line)} chars: {line[:30]!r})"
+                )
+    if slot.get("require_explicit_line_breaks"):
+        for line in lines:
+            vlen = _visual_length(line)
+            if vlen > max_chars:
+                raise SlotCapacityError(
+                    f"slot {slot.get('slot_id')!r} needs explicit line breaks within {max_chars} characters per line "
+                    f"(visual_len={vlen:.1f}/{max_chars}: {line[:40]!r})"
+                )
     needed = sum(_line_requirement(line, max_chars) for line in lines)
     if needed > max_lines:
         raise SlotCapacityError(
@@ -566,7 +599,13 @@ def render_slide(
     return tree, rendered_slots
 
 
-def render_deck(template_dir: Path, deck_plan_path: Path, output_dir: Path) -> dict[str, Any]:
+def render_deck(
+    template_dir: Path,
+    deck_plan_path: Path,
+    output_dir: Path,
+    *,
+    dry_run: bool = False,
+) -> dict[str, Any]:
     template = load_template(template_dir)
     plan = _read_json(deck_plan_path)
     authoring_issues = validate_academic_authoring(plan)
@@ -635,22 +674,24 @@ def render_deck(template_dir: Path, deck_plan_path: Path, output_dir: Path) -> d
             visual_selection["image_source"] = image_source or "user_provided"
         elif default_visual:
             visual_selection["image_source"] = "discipline_catalogue"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    _clear_generated_slide_svgs(output_dir)
-    assets_dir = output_dir / "assets"
-    assets_dir.mkdir(parents=True, exist_ok=True)
-    _copy_static_template_assets(template.root, assets_dir)
     logo_selection = None
     default_logo = None
-    if template.template_id in ACADEMIC_TEMPLATE_IDS:
-        needs_logo = any(
-            (str(slide.get("role") or "").lower() == "ending" or
-             str(slide.get("layout_id") or "").split("/")[-1] == "ending_blue_band")
-            and resolve_layout(template, slide)["layout_id"] == "ending_blue_band"
-            and isinstance(slide.get("slot_payload"), dict)
-            and "INSTITUTION_LOGO" not in slide["slot_payload"]
-            for slide in slides
-        )
+    if template.template_id in ACADEMIC_TEMPLATE_IDS and not dry_run:
+        needs_logo = False
+        for slide in slides:
+            try:
+                resolved_ending = resolve_layout(template, slide)["layout_id"] == "ending_blue_band"
+            except SemanticTemplateError:
+                resolved_ending = False
+            if (
+                (str(slide.get("role") or "").lower() == "ending"
+                 or str(slide.get("layout_id") or "").split("/")[-1] == "ending_blue_band")
+                and resolved_ending
+                and isinstance(slide.get("slot_payload"), dict)
+                and "INSTITUTION_LOGO" not in slide["slot_payload"]
+            ):
+                needs_logo = True
+                break
         if needs_logo:
             identity = identify_presenter_institution(plan, slides)
             logo_selection = {"identity": identity, "status": "fallback", "reason": identity.get("reason")}
@@ -663,115 +704,178 @@ def render_deck(template_dir: Path, deck_plan_path: Path, output_dir: Path) -> d
                         default_logo = str(project_dir / result["asset_path"])
                 except (OSError, ValueError) as exc:
                     logo_selection.update(reason="resource_unavailable", error=str(exc))
-    assignments: list[dict[str, Any]] = []
-    cover_seen = False
-    cover_image = None
-    source_map = {str(row["id"]): row for row in plan.get("source_map", [])
-                  if isinstance(row, dict) and row.get("id")} if isinstance(plan.get("source_map"), list) else {}
-    seen_footer_sources: set[tuple[str, str]] = set()
-    seen_footer_labels: set[str] = set()
-    for index, slide in enumerate(slides, start=1):
-        layout = resolve_layout(template, slide)
-        payload = slide.get("slot_payload")
-        if not isinstance(payload, dict):
-            raise SemanticTemplateError("each slide must define slot_payload")
-        payload = dict(payload)
-        # For the default native template, a compatible unspecified cover uses the
-        # image-enabled shell automatically. Explicit and legacy covers keep
-        # their chosen layout and fields.
-        band_fields = {"BAND_IMAGE", "RESEARCH_FIELD", "SUBTITLE", "AFFILIATION"}
-        if (template.template_id in ACADEMIC_TEMPLATE_IDS and layout["layout_id"] == "cover"
-                and not slide.get("layout_id") and (default_visual or band_fields.intersection(payload))):
-            band_cover = template.layouts.get("cover_blue_band")
-            if band_cover:
-                slots = band_cover.get("slots", [])
-                if set(payload).issubset({slot.get("slot_id") for slot in slots}):
-                    try:
-                        for slot in slots:
-                            if slot.get("kind") == "text" and slot.get("slot_id") in payload:
-                                _validate_capacity(slot, payload[slot["slot_id"]])
-                    except SlotCapacityError:
-                        pass
-                    else:
-                        layout = band_cover
-        if default_visual:
-            if layout["layout_id"] == "cover_blue_band" and "BAND_IMAGE" not in payload:
-                payload["BAND_IMAGE"] = default_visual
-            if layout["layout_id"] == "toc" and "TOC_IMAGE" not in payload:
-                payload["TOC_IMAGE"] = default_visual
-        if template.template_id in ACADEMIC_TEMPLATE_IDS:
-            if layout.get("role") == "cover":
-                cover_seen = True
-                cover_image = payload.get("BAND_IMAGE") if layout["layout_id"] == "cover_blue_band" else None
-            if layout.get("role") == "content" and "CHAPTER_IMAGE" not in payload:
-                chapter_image = cover_image or default_visual
-                if chapter_image:
-                    payload["CHAPTER_IMAGE"] = chapter_image
-            if layout["layout_id"] == "ending_blue_band" and "BAND_IMAGE" not in payload:
-                ending_image = cover_image if cover_seen else default_visual
-                if ending_image:
-                    payload["BAND_IMAGE"] = ending_image
-            if layout["layout_id"] == "ending_blue_band" and default_logo and "INSTITUTION_LOGO" not in payload:
-                payload["INSTITUTION_LOGO"] = default_logo
-        footer_source = None
-        if (template.template_id in ACADEMIC_TEMPLATE_IDS and layout.get("role") in {"chapter", "content"}
-                and payload.get("SOURCE") not in (None, "", [])):
-            original_source = " ".join(_payload_lines(payload["SOURCE"]))
-            identity = _footer_source_identity(slide, source_map, original_source)
-            label = _footer_source_identity({}, {}, original_source)[1]
-            repeated = (identity in seen_footer_sources or
-                        (identity[0] == "label" and label in seen_footer_labels))
-            seen_footer_sources.add(identity)
-            seen_footer_labels.add(label)
-            footer_source = {"status": "repeat_suppressed" if repeated else "first_occurrence",
-                             "identity_type": identity[0], "identity": identity[1],
-                             "original": original_source}
-            if repeated:
-                payload.pop("SOURCE", None)
-        for slot in layout.get("slots", []):
-            if not isinstance(slot, dict) or slot.get("value_policy") != "automatic_slide_index":
-                continue
-            slot_id = str(slot.get("slot_id") or "")
-            unpadded = template.pagination.get("format") == "integer"
-            expected = str(index) if unpadded else f"{index:02d}"
-            supplied = payload.get(slot_id)
-            equivalent_padded = (unpadded and isinstance(supplied, str)
-                                 and supplied.isdigit() and int(supplied) == index)
-            if supplied not in (None, "", expected) and not equivalent_padded:
-                raise SemanticTemplateError(f"{slot_id} is template-owned and must be {expected}")
-            payload[slot_id] = expected
-        tree, rendered_slots = render_slide(
-            template,
-            layout,
-            {**slide, "slot_payload": payload},
-            plan_dir=deck_plan_path.parent,
-            assets_dir=assets_dir,
-            palette_replacements=replacements,
-        )
-        filename = f"{index:02d}_{layout['layout_id']}.svg"
-        tree.write(output_dir / filename, encoding="utf-8", xml_declaration=False)
-        assignment = {
-                "slide": index,
-                "role": slide.get("role"),
-                "content_shape": slide.get("content_shape"),
-                "layout_id": layout["layout_id"],
-                "svg": filename,
-                "rendered_slots": rendered_slots,
+
+    # Stage all slide renders and copied image assets in a temporary workspace
+    # before touching output_dir so failed renders never leave partial SVGs and
+    # all per-slide errors are reported in a single pass.
+    with tempfile.TemporaryDirectory(prefix="easyslides-semantic-stage-") as stage_raw:
+        stage_assets_dir = Path(stage_raw) / "assets"
+        stage_assets_dir.mkdir(parents=True, exist_ok=True)
+        assignments: list[dict[str, Any]] = []
+        rendered_trees: list[tuple[str, ET.ElementTree]] = []
+        slide_errors: list[tuple[dict[str, Any], Exception]] = []
+        cover_seen = False
+        cover_image = None
+        source_map = {str(row["id"]): row for row in plan.get("source_map", [])
+                      if isinstance(row, dict) and row.get("id")} if isinstance(plan.get("source_map"), list) else {}
+        seen_footer_sources: set[tuple[str, str]] = set()
+        seen_footer_labels: set[str] = set()
+        for index, slide in enumerate(slides, start=1):
+            page_label = str(slide.get("page") or f"P{index:02d}")
+            layout_id_for_err: str | None = str(slide.get("layout_id") or "") or None
+            try:
+                layout = resolve_layout(template, slide)
+                layout_id_for_err = str(layout.get("layout_id") or layout_id_for_err or "")
+                payload = slide.get("slot_payload")
+                if not isinstance(payload, dict):
+                    raise SemanticTemplateError("each slide must define slot_payload")
+                payload = dict(payload)
+                # For the default native template, a compatible unspecified cover uses the
+                # image-enabled shell automatically. Explicit and legacy covers keep
+                # their chosen layout and fields.
+                band_fields = {"BAND_IMAGE", "RESEARCH_FIELD", "SUBTITLE", "AFFILIATION"}
+                if (template.template_id in ACADEMIC_TEMPLATE_IDS and layout["layout_id"] == "cover"
+                        and not slide.get("layout_id") and (default_visual or band_fields.intersection(payload))):
+                    band_cover = template.layouts.get("cover_blue_band")
+                    if band_cover:
+                        slots = band_cover.get("slots", [])
+                        if set(payload).issubset({slot.get("slot_id") for slot in slots}):
+                            try:
+                                for slot in slots:
+                                    if slot.get("kind") == "text" and slot.get("slot_id") in payload:
+                                        _validate_capacity(slot, payload[slot["slot_id"]])
+                            except SlotCapacityError:
+                                pass
+                            else:
+                                layout = band_cover
+                                layout_id_for_err = layout["layout_id"]
+                if default_visual:
+                    if layout["layout_id"] == "cover_blue_band" and "BAND_IMAGE" not in payload:
+                        payload["BAND_IMAGE"] = default_visual
+                    if layout["layout_id"] == "toc" and "TOC_IMAGE" not in payload:
+                        payload["TOC_IMAGE"] = default_visual
+                if template.template_id in ACADEMIC_TEMPLATE_IDS:
+                    if layout.get("role") == "cover":
+                        cover_seen = True
+                        cover_image = payload.get("BAND_IMAGE") if layout["layout_id"] == "cover_blue_band" else None
+                    if layout.get("role") == "content" and "CHAPTER_IMAGE" not in payload:
+                        chapter_image = cover_image or default_visual
+                        if chapter_image:
+                            payload["CHAPTER_IMAGE"] = chapter_image
+                    if layout["layout_id"] == "ending_blue_band" and "BAND_IMAGE" not in payload:
+                        ending_image = cover_image if cover_seen else default_visual
+                        if ending_image:
+                            payload["BAND_IMAGE"] = ending_image
+                    if layout["layout_id"] == "ending_blue_band" and default_logo and "INSTITUTION_LOGO" not in payload:
+                        payload["INSTITUTION_LOGO"] = default_logo
+                footer_source = None
+                if (template.template_id in ACADEMIC_TEMPLATE_IDS and layout.get("role") in {"chapter", "content"}
+                        and payload.get("SOURCE") not in (None, "", [])):
+                    original_source = " ".join(_payload_lines(payload["SOURCE"]))
+                    identity = _footer_source_identity(slide, source_map, original_source)
+                    label = _footer_source_identity({}, {}, original_source)[1]
+                    repeated = (identity in seen_footer_sources or
+                                (identity[0] == "label" and label in seen_footer_labels))
+                    seen_footer_sources.add(identity)
+                    seen_footer_labels.add(label)
+                    footer_source = {"status": "repeat_suppressed" if repeated else "first_occurrence",
+                                     "identity_type": identity[0], "identity": identity[1],
+                                     "original": original_source}
+                    if repeated:
+                        payload.pop("SOURCE", None)
+                for slot in layout.get("slots", []):
+                    if not isinstance(slot, dict) or slot.get("value_policy") != "automatic_slide_index":
+                        continue
+                    slot_id = str(slot.get("slot_id") or "")
+                    unpadded = template.pagination.get("format") == "integer"
+                    expected = str(index) if unpadded else f"{index:02d}"
+                    supplied = payload.get(slot_id)
+                    equivalent_padded = (unpadded and isinstance(supplied, str)
+                                         and supplied.isdigit() and int(supplied) == index)
+                    if supplied not in (None, "", expected) and not equivalent_padded:
+                        raise SemanticTemplateError(f"{slot_id} is template-owned and must be {expected}")
+                    payload[slot_id] = expected
+                tree, rendered_slots = render_slide(
+                    template,
+                    layout,
+                    {**slide, "slot_payload": payload},
+                    plan_dir=deck_plan_path.parent,
+                    assets_dir=stage_assets_dir,
+                    palette_replacements=replacements,
+                )
+                filename = f"{index:02d}_{layout['layout_id']}.svg"
+                rendered_trees.append((filename, tree))
+                assignment = {
+                    "slide": index,
+                    "role": slide.get("role"),
+                    "content_shape": slide.get("content_shape"),
+                    "layout_id": layout["layout_id"],
+                    "svg": filename,
+                    "rendered_slots": rendered_slots,
+                }
+                if "body_svg" in slide:
+                    assignment["composition_kind"] = "free_body"
+                    assignment["body_svg"] = slide["body_svg"]
+                elif layout["layout_id"] == "scientific_composition":
+                    composition = slide["composition"]
+                    kind, placement = resolve_composition(composition)
+                    assignment["composition_kind"] = kind
+                    if composition.get("kind") == "auto":
+                        assignment["reading_task"] = composition["reading_task"]
+                    if placement:
+                        assignment["figure_placement"] = placement
+                if footer_source is not None:
+                    assignment["footer_source"] = footer_source
+                assignments.append(assignment)
+            except SemanticTemplateError as exc:
+                slide_errors.append((
+                    {
+                        "slide": index,
+                        "page": page_label,
+                        "layout_id": layout_id_for_err,
+                        "error_type": type(exc).__name__,
+                        "message": str(exc),
+                    },
+                    exc,
+                ))
+
+        if dry_run:
+            return {
+                "schema_version": SCHEMA_VERSION,
+                "status": "pass" if not slide_errors else "fail",
+                "dry_run": True,
+                "template_id": template.template_id,
+                "deck_plan": str(deck_plan_path.resolve()),
+                "slide_count": len(slides),
+                "checked_count": len(slides),
+                "error_count": len(slide_errors),
+                "errors": [item for item, _ in slide_errors],
+                **({"authoring_warnings": authoring_issues} if authoring_issues else {}),
             }
-        if "body_svg" in slide:
-            assignment["composition_kind"] = "free_body"
-            assignment["body_svg"] = slide["body_svg"]
-        elif layout["layout_id"] == "scientific_composition":
-            composition = slide["composition"]
-            kind, placement = resolve_composition(composition)
-            assignment["composition_kind"] = kind
-            if composition.get("kind") == "auto":
-                assignment["reading_task"] = composition["reading_task"]
-            if placement:
-                assignment["figure_placement"] = placement
-        if footer_source is not None:
-            assignment["footer_source"] = footer_source
-        assignments.append(assignment)
+
+        if slide_errors:
+            if len(slide_errors) == 1:
+                raise slide_errors[0][1]
+            error_items = [item for item, _ in slide_errors]
+            if all(isinstance(exc, SlotCapacityError) for _, exc in slide_errors):
+                raise SlotCapacityBatchError(error_items)
+            raise SemanticTemplateBatchError(error_items)
+
+        output_dir.mkdir(parents=True, exist_ok=True)
+        _clear_generated_slide_svgs(output_dir)
+        assets_dir = output_dir / "assets"
+        assets_dir.mkdir(parents=True, exist_ok=True)
+        _copy_static_template_assets(template.root, assets_dir)
+        for staged_file in stage_assets_dir.rglob("*"):
+            if not staged_file.is_file():
+                continue
+            target = assets_dir / staged_file.relative_to(stage_assets_dir)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if not target.exists() or target.stat().st_size != staged_file.stat().st_size:
+                shutil.copy2(staged_file, target)
+        for filename, tree in rendered_trees:
+            tree.write(output_dir / filename, encoding="utf-8", xml_declaration=False)
+
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "status": "pass",
@@ -796,14 +900,46 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Render a named-slot semantic EasySlides template.")
     parser.add_argument("template_dir", type=Path)
     parser.add_argument("deck_plan", type=Path)
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--out", type=Path, help="Output directory for rendered SVGs (optional with --check-all).")
+    parser.add_argument(
+        "--check-all",
+        action="store_true",
+        help="Validate and dry-run every slide without modifying output files, reporting all errors at once.",
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
+    if not args.check_all and args.out is None:
+        parser.error("--out is required unless --check-all is specified")
+    out_dir = args.out.resolve() if args.out else (args.deck_plan.resolve().parent / "svg_output")
     try:
-        result = render_deck(args.template_dir.resolve(), args.deck_plan.resolve(), args.out.resolve())
-    except (OSError, json.JSONDecodeError, SemanticTemplateError) as exc:
-        print(f"Error: {exc}")
+        result = render_deck(
+            args.template_dir.resolve(),
+            args.deck_plan.resolve(),
+            out_dir,
+            dry_run=args.check_all,
+        )
+    except (SemanticTemplateBatchError, SlotCapacityBatchError) as exc:
+        if args.json:
+            print(json.dumps({"status": "fail", "error_count": len(exc.errors), "errors": exc.errors}, ensure_ascii=False, indent=2))
+        else:
+            print(f"Error: {exc}")
         return 2
+    except (OSError, json.JSONDecodeError, SemanticTemplateError) as exc:
+        if args.json:
+            print(json.dumps({"status": "fail", "error_count": 1, "errors": [{"message": str(exc)}]}, ensure_ascii=False, indent=2))
+        else:
+            print(f"Error: {exc}")
+        return 2
+    if args.check_all:
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        elif result["status"] == "pass":
+            print(f"Check passed for all {result['slide_count']} semantic slides.")
+        else:
+            print(f"Check failed: {result['error_count']} slide error(s):")
+            for err in result["errors"]:
+                print(f"  - [{err.get('page')}/{err.get('layout_id')}] {err.get('message')}")
+        return 0 if result["status"] == "pass" else 2
     print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else f"Rendered {result['slide_count']} semantic slides.")
     return 0
 

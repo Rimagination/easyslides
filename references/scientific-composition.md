@@ -21,6 +21,24 @@ Use actual author/year, not this placeholder. `source_id` must resolve to
 Paths resolve relative to deck_plan.json. Preserve axes, units, uncertainty,
 legends and the scientific meaning of crops. `aspect_ratio` is width/height.
 
+## Exact capacity quick reference (1280 × 720 canvas)
+
+Use these hard layout limits before writing `deck_plan.json` to avoid trial-and-error overflows:
+
+| Slot / Composition | Exact geometry / limit | Safe authoring target |
+| --- | --- | --- |
+| `CHAPTER_LABEL` | `max_codepoints: 5` (28 pt) | 2–5 CJK chars (prefer 4 plain technical chars) |
+| `PAGE_TITLE` | `max_chars_per_line: 23`, 1 line (28 pt) | ≤22 visual chars (CJK=1.0, Latin=0.55) |
+| `KEY_MESSAGE` | `max_chars_per_line: 45`, 1–2 explicit `\n` lines (20 pt) | ≤42 visual chars per line |
+| `figure_analysis` | `figure_width`: `460–760 px`; `braced`: max 1 page/deck (`label_w=56 px`, `heading_w=110 px`) | `braced` group label ≤2 CJK chars; heading ≤4 CJK chars |
+| `method_diagram` | 2–4 stages, stage width `w = (1152 - 54*(k-1)) / k` (`k=4 → 247.5 px`, `k=3 → 348 px`) | For 4 stages: ≤10 CJK or ≤16 Latin chars per 1-line label/formula |
+| `method_model` | Matrix `1–5 × 1–5`; formula box `525 × 133 px` (1–3 lines); ≤3 facts (`525 × 62 px` each) | Explicit `\n` in long formulas; ≤20 CJK chars per fact line |
+| `bar_comparison` / `dot_comparison` | `2–6` items; category column `224 px` (18 pt) | ≤9 CJK chars per category label |
+| `split_comparison` | 2 panels (`548 px` each); category column `116 px` (16 pt) | ≤5 CJK / ≤9 Latin chars per line (use 4 rows + explicit `\n` for 2-line labels) |
+| `evidence_matrix` | `2–5` columns, `1–6` rows; cell width `1152 / cols - 32 px` (18 pt) | Concise phrases; avoid orphan closing punctuation wraps |
+
+Run `python scripts/easyslides.py semantic-render <template> <plan> --check-all --json` or `python scripts/easyslides.py academic-build <project> --check-only --json` to validate **all slides in one batch pass** before exporting.
+
 ## Choose by reading task
 
 For new pages, write `composition.kind: "auto"` and choose `reading_task` from
@@ -218,6 +236,21 @@ and the original figures' integrity. The existing export and review commands
 below apply to both registered and free compositions.
 
 ## Render and review
+
+Preferred single-process build (runs contract, execution lock, batch-checked atomic `semantic-render`, speaker-notes sync, native PPTX export, and `visual_measure_gate` in one command):
+
+```powershell
+# Batch-check all slides without writing files:
+python <runtime>/scripts/easyslides.py academic-build <project> --check-only --json
+# Build native editable PPTX + run structural measure gate:
+python <runtime>/scripts/easyslides.py academic-build <project> -o <project>/exports/report.pptx --json
+# Render final PPTX via PowerPoint (supports --slides 1,14 for incremental updates and --contact-sheet for global rhythm):
+python <runtime>/scripts/render_pptx_png.py <project>/exports/report.pptx --out <project>/reports/rendered_png --report <project>/reports/rendered_png_report.json --contact-sheet <project>/reports/contact_sheet.png
+# Final delivery gate (auto-discovers reports/rendered_png_report.json and reports/visual_review.json):
+python <runtime>/scripts/easyslides.py academic-gate <project> --pptx <project>/exports/report.pptx --image-input available --report <project>/reports/delivery_report.json
+```
+
+Step-by-step commands remain supported:
 
 ```powershell
 python <runtime>/scripts/easyslides.py semantic-render <runtime>/templates/layouts/academic_general <project>/deck_plan.json --out <project>/svg_output
