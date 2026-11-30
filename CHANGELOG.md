@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.5 — 2026-11-30
+
+- 新增单进程一键构建命令 `easyslides.py academic-build`（支持 `--check-only`），一次串联计划契约、执行锁、全量批量校验与原子渲染、讲者备注同步、原生 DrawingML PPTX 导出与版式门禁。
+- 语义模板渲染 `semantic-render` 新增 `--check-all` 干跑与临时目录原子落盘，一次性报告全部页面的槽位与像素级超限指标，失败时不污染已有 `svg_output/`。
+- `render_pptx_png.py` 与 PowerPoint 渲染脚本新增 `--slides` 增量渲染指定页与 `--contact-sheet` 缩略图总览拼接；`academic-gate` 自动发现默认渲染回执与视觉评审报告；`clarify amend` 支持确认后安全补充/修订字段并记录审计轨迹。
+- `svg_to_pptx.py` 新增 `academic_general` 防绕过护栏与 `--strict-academic-template`，检测并拦截绕过语义渲染器手写圆角卡片堆砌与过小字号正文的偏航稿；在 `SKILL.md` 置顶官方原生态学术流水线并将卡片库明确标注为显式启用项，同时补充 1280×720 精确容量速查表。
+- 开工阶段增加信息密度规划说明，并精简改版 `README.md` 结构与版面展示。
+
 ## 1.2.4 — 2026-11-29
 
 - 新建原生 `academic_general` 演示文稿时，可选择按模板现有版式排，或保留模板风格并自由编排正文。已有明确偏好时跳过询问，正文示意图可保留为 PowerPoint 原生对象。
