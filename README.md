@@ -4,9 +4,9 @@
 
 # EasySlides
 
-**面向科研汇报的 Agent 插件：从论文与研究材料，直接生成可编辑的学术 PPT。**
+**把论文 PDF 做成可编辑的组会 PPT。保留原图、图题和出处，方便讲解时回到原文。**
 
-论文组会 · 学术报告 · 学位答辩 · 基金汇报
+Turn a research paper into editable PowerPoint slides for a journal club, thesis defense or grant review. Keep the original figures and their sources.
 
 <p>
   <a href="https://www.npmjs.com/package/easyslides"><img src="https://img.shields.io/npm/v/easyslides?style=flat-square&color=194A37" alt="npm 已发布版本"></a>
@@ -56,6 +56,12 @@
 <a id="get-started"></a>
 
 ## 快速开始
+
+**第一次用，先试一页。** 安装后，把论文和这段要求一起交给 Agent。
+
+> 用论文中的图 2 做一页组会 PPT。保留原图和图号，用可编辑的文字写出研究问题和主要发现。标出仅凭这张图还不能支持的解释。
+
+> Make one editable PPTX slide from Figure 2. Keep the original figure, cite the paper and put the main finding in an editable text box. Flag any interpretation the figure alone cannot support.
 
 **DeepSeek Harness**：在「插件 → 添加插件 → npm」输入 `easyslides`，或运行：
 
