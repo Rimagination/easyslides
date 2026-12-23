@@ -186,6 +186,17 @@
         2634
       ],
       "preview": "proposal_blue_white_preview.jpg"
+    },
+    {
+      "id": "competition_deep_blue",
+      "name": "国赛路演-深蓝科技",
+      "image": "competition_deep_blue.png",
+      "source_filename": "MOXIE.pptx",
+      "slide_count": 5,
+      "image_size": [1446, 681],
+      "preview": "competition_deep_blue_preview.jpg",
+      "version": 1,
+      "style_summary": "国赛项目路演，深蓝场景与青色光带，银白标题和金色数据，设备剖面、实测成果与后续验证分开展示"
     }
   ]
 }

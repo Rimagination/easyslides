@@ -23,6 +23,7 @@ try:
     from scripts.theme_tokens import parse_theme_overrides
     from scripts.visual_asset_planner import VisualAssetPlanError, plan_visual_assets
     from scripts.clarification_gate import require_production_decisions
+    from scripts.story_review import review_project
 except ModuleNotFoundError:  # pragma: no cover - direct script execution.
     from image_acquisition import prepare_acquisition, validate_image_manifest
     from slide_compiler import SlideCompileError, compile_deck, render_slide_ir_to_pptx, render_slide_ir_to_svg
@@ -30,6 +31,7 @@ except ModuleNotFoundError:  # pragma: no cover - direct script execution.
     from theme_tokens import parse_theme_overrides
     from visual_asset_planner import VisualAssetPlanError, plan_visual_assets
     from clarification_gate import require_production_decisions
+    from story_review import review_project
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -244,8 +246,23 @@ def _merge_source_manifest(
 def run_build(args: argparse.Namespace) -> dict[str, Any]:
     source_path = Path(args.deck_plan).resolve()
     source_plan = _read_json(source_path)
-    require_production_decisions(source_plan.get("decisions", source_plan), expected_scheme="direct_editable")
+    story = review_project(source_plan, source_path.parent, expected_scheme="direct_editable")
+    if story and story["status"] == "fail":
+        return {"status": "fail", "stage": "story", "issues": story["issues"]}
+    require_production_decisions(source_plan.get("decisions") or source_plan.get("academic_brief") or source_plan,
+                                 expected_scheme="direct_editable")
     build_source_plan, theme_overrides = _working_deck_plan(source_plan, args.theme_token)
+    if story:
+        brief = source_plan.get("academic_brief") or source_plan.get("decisions") or {}
+        if brief.get("template_id"):
+            if args.template and _template_dir(args.template, {}) != _template_dir(None, brief):
+                raise ValueError("template differs from confirmed story brief")
+            build_source_plan["template_id"] = brief["template_id"]
+        if brief.get("theme_palette"):
+            palette = _palette_id(args, build_source_plan)
+            if palette and palette != brief["theme_palette"]:
+                raise ValueError("palette differs from confirmed story brief")
+            build_source_plan["theme_palette"] = brief["theme_palette"]
     output_dir = Path(args.out_dir).resolve() if args.out_dir else source_path.parent / "build"
     output_dir.mkdir(parents=True, exist_ok=True)
     visual_dir = Path(args.visual_out).resolve() if args.visual_out else output_dir / "visual_assets"
@@ -382,6 +399,8 @@ def run_build(args: argparse.Namespace) -> dict[str, Any]:
         "svg_render": svg_report,
         "pptx_render": pptx_report,
     }
+    if story:
+        report["story_review"] = story
     _write_json(output_dir / "build_report.json", report)
     return report
 

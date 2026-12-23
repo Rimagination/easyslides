@@ -276,7 +276,7 @@ def convert_rect(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
         bounds = (off_x, off_y, off_x + ext_cx, off_y + ext_cy)
     return ShapeResult(
         xml=_wrap_shape(
-            shape_id, f'Rectangle {shape_id}',
+            shape_id, elem.get('data-pptx-name') or f'Rectangle {shape_id}',
             off_x, off_y, ext_cx, ext_cy,
             geom, fill, stroke, effect, rot=rot, xfrm_attrs=xfrm_attrs,
         ),
@@ -481,7 +481,7 @@ def convert_circle(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
     ext_cy = px_to_emu(h)
     return ShapeResult(
         xml=_wrap_shape(
-            shape_id, f'Ellipse {shape_id}',
+            shape_id, elem.get('data-pptx-name') or f'Ellipse {shape_id}',
             off_x, off_y, ext_cx, ext_cy,
             geom, fill, stroke, effect,
         ),
@@ -679,7 +679,7 @@ def convert_path(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
     off_y = px_to_emu(min_y)
     return ShapeResult(
         xml=_wrap_shape(
-            shape_id, f'Freeform {shape_id}',
+            shape_id, elem.get('data-pptx-name') or f'Freeform {shape_id}',
             off_x, off_y, w_emu, h_emu,
             geom, fill, stroke, effect, rot=rot,
         ),
@@ -1065,6 +1065,7 @@ def _build_run_xml(
     default_fonts: dict[str, str],
     ctx: ConvertContext | None = None,
     effect_xml: str = '',
+    spacing: int = 0,
 ) -> str:
     """Build a single <a:r> XML from a run dict. Supports gradient fills on text."""
     text = run['text']
@@ -1079,6 +1080,7 @@ def _build_run_xml(
     text_dec = run.get('text_decoration', '')
 
     sz = round(fs_px * FONT_PX_TO_HUNDREDTHS_PT)
+    spc_attr = f' spc="{spacing}"' if spacing else ''
     b_attr = ' b="1"' if fw in ('bold', '600', '700', '800', '900') else ''
     i_attr = ' i="1"' if fstyle == 'italic' else ''
     u_attr = ' u="sng"' if 'underline' in text_dec else ''
@@ -1092,7 +1094,7 @@ def _build_run_xml(
     space_attr = ' xml:space="preserve"' if text != text.strip() or '  ' in text else ''
 
     return f'''<a:r>
-<a:rPr lang="zh-CN" sz="{sz}"{b_attr}{i_attr}{u_attr}{strike_attr} dirty="0">
+<a:rPr lang="zh-CN" sz="{sz}"{b_attr}{i_attr}{u_attr}{strike_attr}{spc_attr} dirty="0">
 {outline_xml}
 {fill_xml}
 {effect_xml}
@@ -1151,10 +1153,18 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
     if not full_text.strip():
         return None
 
+    tracking = str(_get_attr(elem, 'letter-spacing', ctx) or '').strip()
+    spacing = 0
+    if re.fullmatch(r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:px)?', tracking):
+        value = float(tracking.removesuffix('px')) * ctx.scale_x * FONT_PX_TO_HUNDREDTHS_PT
+        if math.isfinite(value):
+            spacing = max(-4000, min(4000, round(value)))
+
     # Estimate text dimensions
     line_texts = [''.join(r['text'] for r in p) for p in paragraphs]
     text_width = max(
         estimate_text_width(line_text, font_size, font_weight)
+        + max(0, spacing) / FONT_PX_TO_HUNDREDTHS_PT * len(line_text)
         for line_text in line_texts
     ) * 1.15
     text_height = font_size * (1.35 * len(paragraphs) if keep_textbox else 1.5)
@@ -1188,16 +1198,6 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
         box_y = y - font_size * 0.85
         box_w = text_width + padding * 2
         box_h = text_height + padding
-
-    # Letter spacing
-    spc_attr = ''
-    letter_spacing = _get_attr(elem, 'letter-spacing', ctx)
-    if letter_spacing:
-        try:
-            spc_val = float(letter_spacing) * 100
-            spc_attr = f' spc="{int(spc_val)}"'
-        except ValueError:
-            pass
 
     # Text rotation. SVG's rotate(angle [cx cy]) rotates around (cx, cy), but
     # DrawingML's <a:xfrm rot="..."> rotates the shape around its own center.
@@ -1298,7 +1298,7 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
     paragraphs_xml = '\n'.join(
         '<a:p>\n'
         + paragraph_properties + '\n'
-        + '\n'.join(_build_run_xml(r, fonts, ctx, text_effect_xml) for r in paragraph)
+        + '\n'.join(_build_run_xml(r, fonts, ctx, text_effect_xml, spacing) for r in paragraph)
         + '\n</a:p>'
         for paragraph in paragraphs
     )
@@ -1341,7 +1341,7 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
 
     return ShapeResult(xml=f'''<p:sp>
 <p:nvSpPr>
-<p:cNvPr id="{shape_id}" name="TextBox {shape_id}"/>
+<p:cNvPr id="{shape_id}" name="{_xml_escape(elem.get('data-pptx-name') or f'TextBox {shape_id}')}"/>
 <p:cNvSpPr txBox="1"/><p:nvPr/>
 </p:nvSpPr>
 <p:spPr>
@@ -1848,7 +1848,7 @@ def convert_image(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
 
     return ShapeResult(xml=f'''<p:pic>
 <p:nvPicPr>
-<p:cNvPr id="{shape_id}" name="Image {shape_id}"/>
+<p:cNvPr id="{shape_id}" name="{_xml_escape(elem.get('data-pptx-name') or f'Image {shape_id}')}"/>
 <p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr>
 <p:nvPr/>
 </p:nvPicPr>
@@ -1904,7 +1904,7 @@ def convert_ellipse(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None
     ext_cy = px_to_emu(h)
     return ShapeResult(
         xml=_wrap_shape(
-            shape_id, f'Ellipse {shape_id}',
+            shape_id, elem.get('data-pptx-name') or f'Ellipse {shape_id}',
             off_x, off_y, ext_cx, ext_cy,
             geom, fill, stroke, rot=rot,
         ),

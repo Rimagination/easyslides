@@ -10,6 +10,8 @@ this registry owns discoverability and trigger boundaries.
 
 | ID | Path | Trigger | Preconditions | Route exclusion | Output contract |
 |---|---|---|---|---|---|
+| `targeted-edit` | `workflows/targeted-edit.md` | Edit specific PPTX objects | Existing deck and unique targets | No regeneration | New PPTX and changed parts |
+| `story-preflight` | `workflows/story-preflight.md` | New content | Brief before planning | Skip edits and faithful rebuilds | Confirmed direction and sequence review |
 | `topic-research` | `workflows/topic-research.md` | Topic-only deck request with no source facts | Topic or requirements exist | Do not invent facts in main pipeline | Source Markdown/assets suitable for import |
 | `template-fill-pptx` | `workflows/template-fill-pptx.md` | Raw PPTX template plus new content/topic | Source PPTX and content/topic brief | No SVG generation from raw PPTX | Native PPTX in project `exports/` |
 | `native-enhance-pptx` | `workflows/native-enhance-pptx.md` | Existing PPTX needs notes/audio/timings/transitions while preserving visible slides | Source PPTX exists | No SVG regeneration | Enhanced PPTX in project `exports/` |

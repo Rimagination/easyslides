@@ -112,6 +112,11 @@ python scripts/easyslides.py distill "path\to\source.pptx" --template-id my_temp
 The hub delegates this route to `scripts/pptx_template_distill.py`; use the hub
 so plugin discovery and CLI help stay aligned.
 
+Inspect `reusable.status` and review the source-scoped reusable layout and
+`shell_review.json`. Follow [shell review](../../workflows/reusable-shells.md)
+to decide fixed elements, replacements, and the free body region. Test with
+different material and page sequences before promotion.
+
 When a reference workspace already exists, use the command's documented
 `--from-existing-source` form instead of importing the source twice. Keep the
 raw source and imported assets under:

@@ -1041,7 +1041,7 @@ def _is_wrapped_visual_edge_bleed(box: TextBox, slide_w: float, slide_h: float) 
     )
 
 
-def validate_pptx_text_layout(pptx_path: str | Path) -> dict[str, Any]:
+def validate_pptx_text_layout(pptx_path: str | Path, *, strict=False) -> dict[str, Any]:
     pptx_path = Path(pptx_path)
     prs = Presentation(str(pptx_path))
     slide_w = _inches(prs.slide_width)
@@ -1055,6 +1055,13 @@ def validate_pptx_text_layout(pptx_path: str | Path) -> dict[str, Any]:
         text_box_source = "python-pptx_fallback"
     issues: list[dict[str, Any]] = _negative_extent_issues_from_xml(pptx_path)
     issues.extend(_pagination_issues(prs))
+    if strict:
+        try:
+            from scripts.native_fit import inspect_slide
+        except ModuleNotFoundError:
+            from native_fit import inspect_slide
+        for index, slide in enumerate(prs.slides, 1):
+            issues.extend(inspect_slide(slide._element, index))
 
     for box in boxes:
         width_pt = box.usable_w * PT_PER_INCH
@@ -1199,9 +1206,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pptx", help="PPTX file to validate.")
     parser.add_argument("--report", help="Optional JSON report path.")
+    parser.add_argument("--strict", action="store_true", help="Also measure native runs, table cells and sibling collisions")
     args = parser.parse_args(argv)
 
-    report = validate_pptx_text_layout(args.pptx)
+    report = validate_pptx_text_layout(args.pptx, strict=args.strict)
     payload = json.dumps(report, ensure_ascii=False, indent=2)
     if args.report:
         Path(args.report).write_text(payload + "\n", encoding="utf-8")

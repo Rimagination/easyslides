@@ -15,12 +15,14 @@ def test_builtin_image_references_are_complete_and_separate():
     assert catalog["native_template_library"] is False
     assert catalog["loading_policy"] == "index_then_selected_image"
     entries = catalog["templates"]
-    assert len(entries) == 13
+    assert len(entries) == 14
     ids = [entry["id"] for entry in entries]
-    assert len(set(ids)) == 13
+    assert len(set(ids)) == len(ids)
     assert {"defense_academic_blue_topnav", "defense_dark_blue_leftnav",
             "defense_burgundy_leftnav", "proposal_blue_white"}.issubset(ids)
     assert "afm_dark_blue" in ids
+    assert "competition_deep_blue" in ids
+    assert "competition_deep_blue" in (LIBRARY / "index.html").read_text(encoding="utf-8")
     native_policy = (ROOT / "templates/template_policy.json").read_text(encoding="utf-8")
     for entry in entries:
         assert "source_pptx" not in entry and "previous_image" not in entry

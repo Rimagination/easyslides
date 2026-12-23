@@ -366,7 +366,7 @@ def collect_gate_reports(args: argparse.Namespace) -> list[GateReport]:
         reports.append(GateReport("template_geometry_pptx", report, path))
 
     if pptx_path and not args.skip_pptx_text:
-        report = validate_pptx_text_layout.validate_pptx_text_layout(pptx_path)
+        report = validate_pptx_text_layout.validate_pptx_text_layout(pptx_path, strict=getattr(args, "strict_text", False))
         path = report_dir / "text_layout_report.json"
         _write_json(path, report)
         reports.append(GateReport("pptx_text_layout", report, path))
@@ -437,6 +437,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--skip-template-pptx", action="store_true")
     parser.add_argument("--skip-slot-contract", action="store_true")
     parser.add_argument("--skip-pptx-text", action="store_true")
+    parser.add_argument("--strict-text", action="store_true", help="Measure native runs, table cells and sibling collisions")
     parser.add_argument("--report", help="Output JSON path for the unified visual measurement report.")
     parser.add_argument("--quiet", action="store_true", help="Do not print the full report to stdout.")
     return parser

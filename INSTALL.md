@@ -7,7 +7,7 @@ repository and its local runtime.
 ## Qoder
 
 Use `python scripts/build_qoder_plugin.py` to create
-`build/easyslides-qoder-1.2.5.zip`. In Qoder, choose Plugins → Add plugin → Upload
+`build/easyslides-qoder-1.2.6.zip`. In Qoder, choose Plugins → Add plugin → Upload
 Plugin and select this ZIP. Upload installs to the current device; a public
 listing requires submission through Qoder's **My publications** page and review.
 See [Qoder setup](references/qoder.md) and
@@ -33,7 +33,7 @@ An ordinary `npm install easyslides` downloads the package, but DSH's plugin
 manager also adds and activates its configuration layer.
 
 The bundle contains the four EasySlides skills, the Python runtime, eight
-official native templates, fourteen discipline theme images and thirteen image
+official native templates, fourteen discipline theme images and fourteen image
 reference styles. It preserves the default `academic_general` template and the
 production-scheme, theme-color and theme-image questions. It has no install-time
 scripts and includes no user projects or source papers.
@@ -52,7 +52,7 @@ npm install --ignore-scripts
 npm test
 python -m pytest tests/test_build_plugin_bundle.py tests/test_npm_package.py -q
 npm pack --pack-destination build
-dsh plugin --profile easyslides-test add ./build/easyslides-1.2.5.tgz
+dsh plugin --profile easyslides-test add ./build/easyslides-1.2.6.tgz
 ```
 
 `npm pack` rebuilds a privacy-safe `runtime/` using the existing bundle builder;

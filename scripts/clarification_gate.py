@@ -17,6 +17,31 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+try:
+    from scripts.density_plan import check_preferences
+    from scripts.style_recommender import (
+        ROOT as REPO_ROOT,
+        SPECIAL_STYLE_IDS,
+        describe_selected_style,
+        image_reference_style_map,
+        infer_scenario,
+        looks_delegated,
+        official_native_template_ids,
+        recommend_styles,
+    )
+except ModuleNotFoundError:
+    from density_plan import check_preferences
+    from style_recommender import (
+        ROOT as REPO_ROOT,
+        SPECIAL_STYLE_IDS,
+        describe_selected_style,
+        image_reference_style_map,
+        infer_scenario,
+        looks_delegated,
+        official_native_template_ids,
+        recommend_styles,
+    )
+
 
 SCHEMA_VERSION = "easyslides.clarification_request.v1"
 MAX_QUESTIONS_PER_ROUND = 3
@@ -56,10 +81,13 @@ QUESTION_CATALOG: dict[str, list[dict[str, Any]]] = {
             "purpose",
             "这份 PPT 的主要用途是什么？",
             [
-                _option("defense", "答辩/学术汇报", "强调研究问题、方法、证据链和结论。"),
+                _option("defense", "论文汇报/学术汇报", "强调研究问题、方法、证据链和结论。"),
+                _option("thesis_defense", "毕业答辩/学位答辩", "强调章节导航、完整工作量、创新点与专家质询。"),
+                _option("proposal_or_fund", "开题/基金申请", "强调研究缺口、科学问题、技术路线与可行性。"),
                 _option("project_report", "项目/阶段汇报", "强调进展、风险、决策和下一步行动。"),
                 _option("teaching", "教学/培训", "强调概念递进、例子和学习节奏。"),
                 _option("outreach", "科普/公开分享", "降低术语密度，强化故事和直观解释。"),
+                _option("creative_competition", "挑战杯或创意竞赛", "从评审标准、作品体验和可验证的创新点出发。"),
             ],
             "defense",
             "用途会决定内容结构、页间节奏和证据密度。",
@@ -351,6 +379,37 @@ ACADEMIC_PAPER_THEME_PREVIEW = (
     Path(__file__).resolve().parents[1]
     / "templates/layouts/academic_general/assets/theme_palette_preview.png"
 )
+REPORT_OCCASION_QUESTION = _question(
+    "report_occasion",
+    "report_occasion",
+    "这次论文汇报属于哪类场合？",
+    [
+        _option("group_meeting", "课题组内部分享 / 组会", "注重方法细节、论文原图与组内讨论。"),
+        _option("conference_talk", "学术会议报告", "注重紧凑节奏、核心发现与清晰视觉表达。"),
+        _option("formal_defense", "正式答辩 / 专家质询", "注重章节导航、完整证据链与评审问答准备。"),
+        _option("proposal_review", "开题 / 基金评审", "注重研究缺口、科学问题、技术路线与可行性。"),
+    ],
+    "group_meeting",
+    "场合会直接决定推荐的模板结构、视觉风格和论证密度。",
+)
+REFERENCE_USAGE_QUESTION = _question(
+    "reference_usage",
+    "reference_usage",
+    "你希望保留这份参考 PPT / 模板的哪些特点？",
+    [
+        _option("exact_template_fill", "完整保留原模板，替换内容", "严格沿用原版式与几何，直接替换文字和图片。"),
+        _option("keep_brand_redesign_body", "保留品牌、配色和固定元素，重新设计正文", "锁定页眉、页脚、品牌标识与配色，正文区按内容重新编排。"),
+        _option("style_inspiration_only", "提炼视觉风格，允许自由发挥", "仅借鉴视觉氛围和配色语言，页面结构围绕新内容设计。"),
+        _option("distill_reusable_template", "将其蒸馏成以后可以反复使用的模板", "拆分固定壳层、内容槽位与组件资产，沉淀为可复用模板。"),
+        _option("faithful_editable_rebuild", "将现有页面重建为可编辑的 PowerPoint", "忠实保留现有页面视觉与结构，将文字和元素转为原生可编辑对象。"),
+    ],
+    "keep_brand_redesign_body",
+    "保留程度决定了后续走模板填充、壳层复用、风格借鉴、蒸馏还是忠实重建流程。",
+)
+NATIVE_TEMPLATE_KEYS = ("template_id", "template", "template_path", "template_dir")
+IMAGE_STYLE_KEYS = ("reference_style_id", "reference_image", "style_reference")
+USER_REFERENCE_FILE_KEYS = ("reference_pptx", "user_template_path", "reference_file", "reference_deck", "reference_source")
+STYLE_ROUTES = {"new_deck", "paper_deck"}
 QUESTION_CATALOG["image_reconstruction"] = []
 for _route in PRODUCTION_ROUTES:
     QUESTION_CATALOG[_route].insert(0, copy.deepcopy(PRODUCTION_QUESTION))
@@ -368,7 +427,7 @@ def require_production_decisions(decisions: dict[str, Any], *, expected_scheme: 
 
 
 def planned_body_layout_mode(plan: dict[str, Any]) -> str | None:
-    """Read the same layout decision from academic or general deck plans."""
+    """Read the confirmed body layout decision from academic or general deck plans."""
     brief = plan.get("academic_brief")
     academic_mode = brief.get("body_layout_mode") if isinstance(brief, dict) else None
     mode = plan.get("body_layout_mode", academic_mode)
@@ -432,11 +491,209 @@ def _brief_question(field: str, prompt: str, *, inspect: bool = False) -> dict[s
             "input_type": "text", "blocking": True, "agent_inspection": inspect}
 
 
-def _add_native_template_dependencies(request: dict[str, Any]) -> None:
-    """Apply the project default only after a native choice, then inspect identity.
+def _has_explicit_native_template(decisions: dict[str, Any]) -> bool:
+    return any(_known_value(decisions, key) for key in NATIVE_TEMPLATE_KEYS)
 
-    This flag is set on new requests. Existing approved requests are not
-    retroactively assigned a template or reopened for new intake questions.
+
+def _has_explicit_image_style(decisions: dict[str, Any]) -> bool:
+    return any(_known_value(decisions, key) for key in IMAGE_STYLE_KEYS)
+
+
+def _has_user_reference_file(decisions: dict[str, Any]) -> bool:
+    return any(_known_value(decisions, key) for key in USER_REFERENCE_FILE_KEYS)
+
+
+def _has_resolved_style(decisions: dict[str, Any]) -> bool:
+    return (
+        _known_value(decisions, "visual_style")
+        or _has_explicit_native_template(decisions)
+        or _has_explicit_image_style(decisions)
+        or _has_user_reference_file(decisions)
+        or _known_value(decisions, "reference_usage")
+    )
+
+
+def _is_valid_visual_style_choice(value: Any) -> bool:
+    if not isinstance(value, str) or not value.strip():
+        return False
+    return (
+        value in SPECIAL_STYLE_IDS
+        or value in set(official_native_template_ids())
+        or value in image_reference_style_map()
+    )
+
+
+def _remove_question(request: dict[str, Any], question_id: str, *, clear_decision: bool = False) -> None:
+    request["question_bank"] = [q for q in request["question_bank"] if q["id"] != question_id]
+    if clear_decision:
+        request.get("answers", {}).pop(question_id, None)
+        request.get("decisions", {}).pop(question_id, None)
+        request.get("answer_origins", {}).pop(question_id, None)
+
+
+def _build_visual_style_question(request: dict[str, Any]) -> dict[str, Any]:
+    rec = recommend_styles(
+        request["route"],
+        request["decisions"],
+        show_all=bool(request.get("style_catalog_expanded")),
+        title=str(request.get("title") or ""),
+    )
+    scheme = str(request["decisions"].get("production_scheme") or "direct_editable")
+    prompt = (
+        "这份 PPT 希望采用哪种视觉风格？（已按当前场景匹配推荐项与备选，可先看预览图）"
+        if scheme in {"image_full_rebuild", "image_partial_rebuild"}
+        else "这份原生可编辑 PPT 希望采用哪种模板或视觉风格？（默认推荐可直接使用，也可切换其他模板）"
+    )
+    question = _question(
+        "visual_style",
+        "visual_style",
+        prompt,
+        rec["options"],
+        rec["recommended_id"],
+        rec["recommendation_reason"],
+    )
+    question["scenario"] = rec["scenario"]
+    question["style_library"] = rec["style_library"]
+    question["recommendation_reason"] = rec["recommendation_reason"]
+    question["catalog_total"] = rec["catalog_total"]
+    question["expanded"] = rec["expanded"]
+    question["delegated"] = rec["delegated"]
+    return question
+
+
+def _sync_style_selection_state(request: dict[str, Any]) -> None:
+    """Keep visual_style, template_id, reference_style_id, and reference_usage aligned."""
+    if not request.get("style_intake"):
+        return
+    decisions = request["decisions"]
+    scheme = decisions.get("production_scheme")
+    scenario = infer_scenario(request["route"], decisions, title=str(request.get("title") or ""))
+    request["inferred_scenario"] = scenario
+
+    if request["route"] == "paper_deck":
+        occasion_known = any(
+            _known_value(decisions, key)
+            for key in ("report_occasion", "scenario_profile", "academic_goal", "purpose")
+        )
+        if (not occasion_known and not _has_resolved_style(decisions)
+                and "report_occasion" not in _question_ids(request)):
+            request["question_bank"].append(copy.deepcopy(REPORT_OCCASION_QUESTION))
+        elif occasion_known and "report_occasion" not in request.get("answers", {}):
+            _remove_question(request, "report_occasion")
+
+    # Scenario C: user explicitly supplied their own PPT/reference file.
+    if _has_user_reference_file(decisions) and not _known_value(decisions, "visual_style"):
+        if not _has_explicit_native_template(decisions) and not _has_explicit_image_style(decisions):
+            decisions["visual_style"] = "user_template"
+            request["style_selection"] = {"source": "user_reference_file", "scenario": scenario}
+
+    # Resolve any already-chosen visual_style into canonical downstream fields.
+    chosen = decisions.get("visual_style")
+    if chosen == "show_more_styles":
+        request["style_catalog_expanded"] = True
+        decisions.pop("visual_style", None)
+        request.get("answers", {}).pop("visual_style", None)
+        request.get("answer_origins", {}).pop("visual_style", None)
+        chosen = None
+
+    official_ids = set(official_native_template_ids())
+    image_map = image_reference_style_map()
+
+    if chosen in official_ids:
+        decisions["template_id"] = chosen
+        decisions.pop("reference_style_id", None)
+        origin = request.get("answer_origins", {}).get("visual_style", {}).get("by", "")
+        source = "recommended_confirmed" if "recommended" in origin else "user_selected"
+        request["template_selection"] = {"source": source, "template_id": chosen, "scenario": scenario}
+        request["style_selection"] = {"source": "official_native_templates", "template_id": chosen, "scenario": scenario}
+    elif chosen in image_map:
+        decisions["reference_style_id"] = chosen
+        decisions.pop("template_id", None)
+        request.pop("template_selection", None)
+        entry = image_map[chosen]
+        request["style_selection"] = {
+            "source": "image_reference_library",
+            "reference_style_id": chosen,
+            "scenario": scenario,
+            "preview": entry.get("preview", ""),
+            "image": entry.get("image", ""),
+        }
+    elif chosen == "custom_design":
+        decisions.pop("template_id", None)
+        decisions.pop("reference_style_id", None)
+        request.pop("template_selection", None)
+        request["style_selection"] = {"source": "custom_design", "scenario": scenario}
+    elif chosen == "user_template":
+        request["style_selection"] = {"source": "user_template", "scenario": scenario}
+
+    # If scheme changed away from native/image after a prior style answer, keep compatibility clean.
+    if scheme in {"image_full_rebuild", "image_partial_rebuild"} and chosen in official_ids:
+        decisions.pop("template_id", None)
+        request.pop("template_selection", None)
+    elif scheme == "direct_editable" and chosen in image_map:
+        decisions.pop("reference_style_id", None)
+
+    # Manage Scenario C follow-up questions for user-provided PPT/template/reference.
+    wants_user_ref = chosen == "user_template" or _has_user_reference_file(decisions)
+    if wants_user_ref:
+        if not _has_user_reference_file(decisions) and "reference_source" not in _question_ids(request):
+            request["question_bank"].append(
+                _brief_question(
+                    "reference_source",
+                    "请提供参考 PPT、模板或参考图的文件路径或文件名，以便读取分析其版式与风格。",
+                )
+            )
+        elif _has_user_reference_file(decisions) and "reference_source" not in request.get("answers", {}):
+            _remove_question(request, "reference_source")
+        if "reference_usage" not in _question_ids(request) and not _known_value(decisions, "reference_usage"):
+            request["question_bank"].append(copy.deepcopy(REFERENCE_USAGE_QUESTION))
+    else:
+        _remove_question(request, "reference_source", clear_decision=True)
+        _remove_question(request, "reference_usage", clear_decision=True)
+
+    # Dynamically maintain the scenario-aware visual_style question once production_scheme is known.
+    style_resolved_externally = (
+        _has_explicit_native_template(decisions)
+        or _has_explicit_image_style(decisions)
+        or _has_user_reference_file(decisions)
+        or _known_value(decisions, "visual_style")
+    )
+    if scheme in PRODUCTION_SCHEMES and not style_resolved_externally:
+        style_q = _build_visual_style_question(request)
+        existing_idx = next(
+            (i for i, q in enumerate(request["question_bank"]) if q.get("id") == "visual_style"),
+            None,
+        )
+        if existing_idx is None:
+            request["question_bank"].append(style_q)
+        elif "visual_style" not in request.get("answers", {}):
+            request["question_bank"][existing_idx] = style_q
+    elif "visual_style" not in request.get("answers", {}):
+        _remove_question(request, "visual_style")
+
+    # In academic mode with style_intake, replace the vague style_intent free-text question
+    # with the structured visual_style / reference_usage flow and record a factual summary
+    # ONLY AFTER the user has explicitly made a style decision (never silently beforehand).
+    if request.get("academic_intake"):
+        if "style_intent" not in request.get("answers", {}):
+            _remove_question(request, "style_intent")
+        style_ready = style_resolved_externally and (
+            not wants_user_ref or _known_value(decisions, "reference_usage")
+        )
+        if style_ready and not _known_value(decisions, "style_intent"):
+            decisions["style_intent"] = describe_selected_style(decisions)
+            request.setdefault("answer_origins", {})["style_intent"] = {
+                "by": "derived:visual_style",
+                "at": _now(),
+            }
+
+
+def _add_native_template_dependencies(request: dict[str, Any]) -> None:
+    """Apply template-specific intake only after the template is confirmed.
+
+    For newer style_intake requests, visual_style lets the user confirm or
+    change the recommended template instead of silently locking academic_general.
+    Older saved requests without style_intake retain legacy behavior.
     """
     if not request.get("native_template_intake"):
         return
@@ -444,9 +701,12 @@ def _add_native_template_dependencies(request: dict[str, Any]) -> None:
     if decisions.get("template_id") in {"academic_paper", "academic_paper_report"}:
         decisions["template_id"] = "academic_general"
     scheme = decisions.get("production_scheme")
-    template_fields = ("template_id", "template", "template_path", "template_dir")
-    if (scheme == "direct_editable" and request["route"] in {"new_deck", "paper_deck"}
-            and not any(_known_value(decisions, key) for key in template_fields)):
+    if (
+        not request.get("style_intake")
+        and scheme == "direct_editable"
+        and request["route"] in {"new_deck", "paper_deck"}
+        and not _has_explicit_native_template(decisions)
+    ):
         policy_path = Path(__file__).resolve().parents[1] / "templates/template_policy.json"
         policy = json.loads(policy_path.read_text(encoding="utf-8"))
         template_id = policy["default_native_template_id"]
@@ -454,8 +714,18 @@ def _add_native_template_dependencies(request: dict[str, Any]) -> None:
             raise ClarificationError("native default must be an official template")
         decisions["template_id"] = template_id
         request["template_selection"] = {"source": "project_default", "template_id": template_id}
-    if not _uses_academic_paper_template(decisions) or scheme in {"image_full_rebuild", "image_partial_rebuild"}:
+
+    uses_academic_general = (
+        _uses_academic_paper_template(decisions)
+        and scheme not in {"image_full_rebuild", "image_partial_rebuild"}
+    )
+    if not uses_academic_general:
+        request.pop("theme_confirmation_required", None)
+        for qid in ("theme_palette", "theme_image_source", "body_layout_mode", "presentation_identity"):
+            if qid not in request.get("answers", {}):
+                _remove_question(request, qid)
         return
+
     request["theme_confirmation_required"] = True
     if _known_value(decisions, "theme_palette") and not _valid_academic_paper_theme(decisions["theme_palette"]):
         raise ClarificationError("unknown academic paper report theme_palette")
@@ -478,7 +748,12 @@ def _add_native_template_dependencies(request: dict[str, Any]) -> None:
     for question in questions:
         if question["id"] not in _question_ids(request) and not _known_value(decisions, question["field"]):
             request["question_bank"].append(question)
-    if request.get("academic_intake") and not _known_value(decisions, "style_intent"):
+    if (
+        not request.get("style_intake")
+        and request.get("academic_intake")
+        and not _competition(request)
+        and not _known_value(decisions, "style_intent")
+    ):
         decisions["style_intent"] = "使用 academic_general 默认学术模板，按材料选择版式；用户选择优先。"
         request["question_bank"] = [q for q in request["question_bank"] if q["id"] != "style_intent"]
 
@@ -495,6 +770,90 @@ ACADEMIC_QUESTIONS = [
     _brief_question("style_intent", "希望是什么视觉风格，有指定的模板或参考图吗？也可以授权我推荐。"),
     _brief_question("content_boundaries", "哪些内容或原图必须保留，有哪些不能展示或不能改动？没有特殊限制也请说明。"),
 ]
+
+
+DENSITY_QUESTIONS = [
+    _question("delivery_mode", "delivery_mode", "这份稿子会怎样使用？", [
+        _option("live", "现场讲述", "让观众跟上讲述和图示。"),
+        _option("reading", "独立阅读", "把必要解释和证据留在页面上。"),
+        _option("hybrid", "现场和会后阅读兼用", "同时核对讲述时间与页面完整性。"),
+    ], "live", "使用方式影响每页容量。"),
+    _brief_question("talk_timing", "扣除问答和演示，净讲述时间有多久？可填 5分钟、90秒或不限。"),
+    _brief_question("page_budget", "封面单独保留，计入总页数。全稿页数有硬性要求吗？可填 5、最多5页、3-5 页，或按材料自适应。"),
+    _brief_question("content_boundaries", "哪些内容和图表必须直接上屏，哪些可以放在备注？有禁止展示或改动的内容吗？"),
+    _question("density_preference", "density_preference", "你希望正文页承载多少信息？", [
+        _option("auto", "跟随内容变化", "展示页精简，论证和数据页集中呈现。"),
+        _option("visual", "偏重视觉展示", "以单一主视觉为主，通常需要更多页。"),
+        _option("balanced", "图文均衡", "一个判断配一组解释和证据。"),
+        _option("dense", "高密度评审", "多图、参数表或综合对照，仍需保证可读。"),
+    ], "auto", "构图偏好独立于模板和配色。"),
+]
+DENSITY_FIELDS = [q["field"] for q in DENSITY_QUESTIONS]
+
+
+def _check_density(decisions):
+    try:
+        check_preferences(decisions)
+    except ValueError as exc:
+        raise ClarificationError(str(exc)) from exc
+
+
+COMPETITION_JUDGING_QUESTION = _question(
+    "judging_focus",
+    "judging_focus",
+    "评委最需要被哪一点说服？也可直接补充评分细则或现场演示限制。",
+    [
+        _option("research_originality", "科研发现的原创性", "突出科学问题、原创机理与可核验的实验发现。"),
+        _option("tech_hardware_breakthrough", "技术装置或工程突破", "突出核心设备结构、关键参数突破与现场实测成果。"),
+        _option("application_value", "项目应用与社会价值", "突出真实痛点、落地场景、用户反馈与可推广性。"),
+    ],
+    "tech_hardware_breakthrough",
+    "说服重心会同时决定路演叙事主线和视觉风格推荐。",
+)
+COMPETITION_JUDGING_QUESTION["allow_free_text"] = True
+
+COMPETITION_BRIEF = {
+    "judging_focus": "评委最需要被哪一点说服？有评分细则或现场演示限制吗？",
+    "project_proof": "哪一步能现场演示或拿出证据，哪些还只是设想？",
+    "creative_direction": "你想用哪种开场和关键画面打动评委？也可以授权我根据证据选择。",
+}
+
+
+def _story_questions(request):
+    if not request.get("story_intake") or _competition(request):
+        return {}
+    decisions = request.get("decisions", {})
+    if decisions.get("story_policy") in ("source_order", "paper_order", "preserve"):
+        return {}
+    fields = {}
+    if not decisions.get("academic_goal"):
+        fields["takeaway"] = "听众离开时，你最希望他们记住什么，或做出什么决定？"
+    fields["strongest_objection"] = "听众最可能质疑哪一点？哪份证据能回应，哪些地方还没有把握？"
+    fields["story_direction"] = "你希望采用哪条叙事主线？也可以授权我根据材料决定。"
+    return fields
+
+
+def _competition(request: dict[str, Any]) -> bool:
+    decisions = request.get("decisions", {})
+    if request.get("route") != "new_deck":
+        return False
+    if decisions.get("scenario_profile", decisions.get("purpose")) == "creative_competition":
+        return True
+    return infer_scenario(request["route"], decisions, title=str(request.get("title") or "")) == "creative_competition"
+
+
+def _add_competition_dependencies(request: dict[str, Any]) -> None:
+    if not _competition(request):
+        request["question_bank"] = [q for q in request["question_bank"] if q["id"] not in COMPETITION_BRIEF]
+        for field in COMPETITION_BRIEF:
+            request.get("answers", {}).pop(field, None)
+        return
+    for field, prompt in COMPETITION_BRIEF.items():
+        if field not in _question_ids(request) and not _known_value(request["decisions"], field):
+            if field == "judging_focus" and request.get("style_intake"):
+                request["question_bank"].append(copy.deepcopy(COMPETITION_JUDGING_QUESTION))
+            else:
+                request["question_bank"].append(_brief_question(field, prompt))
 
 
 def _add_academic_dependencies(request: dict[str, Any]) -> None:
@@ -530,8 +889,29 @@ def _unanswered_ids(request: dict[str, Any]) -> list[str]:
 
 
 def _question_priority(request: dict[str, Any]) -> list[str]:
-    first = ['production_scheme', 'reconstruction_mode', 'theme_palette', 'theme_image_source',
-             'body_layout_mode', 'presentation_identity']
+    decisions = request.get("decisions", {})
+    if request.get("style_intake") and not (
+            _has_explicit_native_template(decisions) or _has_explicit_image_style(decisions)):
+        first = [
+            "production_scheme",
+            "reconstruction_mode",
+            "purpose",
+            "report_occasion",
+            "academic_goal",
+            "judging_focus",
+            "visual_style",
+            "reference_source",
+            "reference_usage",
+            "theme_palette",
+            "theme_image_source",
+            "body_layout_mode",
+            "presentation_identity",
+        ]
+    else:
+        first = ['production_scheme', 'reconstruction_mode', 'theme_palette', 'theme_image_source', 'body_layout_mode', 'presentation_identity']
+    if request.get("density_intake"):
+        return first + ['purpose', 'presentation_mode', 'academic_goal', 'source_policy',
+                        'material_inventory', 'research_scope', 'audience', *DENSITY_FIELDS]
     if request.get('academic_intake'):
         return first + ['academic_goal', 'source_policy', 'material_inventory', 'research_scope',
                         'audience', 'talk_timing', 'style_intent', 'content_boundaries']
@@ -539,6 +919,10 @@ def _question_priority(request: dict[str, Any]) -> list[str]:
 
 
 def _current_question_ids(request: dict[str, Any], unanswered: list[str]) -> list[str]:
+    if "story_direction" in unanswered and any(k not in ("story_direction","recording") for k in unanswered):
+        unanswered = [k for k in unanswered if k != "story_direction"]
+    if _competition(request) and any(key not in ("creative_direction", "recording") for key in unanswered):
+        unanswered = [key for key in unanswered if key != "creative_direction"]
     if request.get("recording_intake"):
         # Ask about capture on its own after the deck decisions, even in a batched UI.
         unanswered = [item for item in unanswered if item != "recording"] or unanswered
@@ -546,8 +930,31 @@ def _current_question_ids(request: dict[str, Any], unanswered: list[str]) -> lis
 
 
 def _refresh_round(request: dict[str, Any]) -> dict[str, Any]:
+    if request.get("density_intake"):
+        decisions = request["decisions"]
+        if decisions.get("delivery_mode") == "reading" and not _known_value(decisions, "talk_timing"):
+            decisions["talk_timing"] = "独立阅读"
+            request["question_bank"] = [q for q in request["question_bank"] if q["id"] != "talk_timing"]
+        elif decisions.get("delivery_mode") != "reading" and decisions.get("talk_timing") == "独立阅读":
+            decisions.pop("talk_timing")
+            request["answers"].pop("talk_timing", None)
+            if "talk_timing" not in _question_ids(request):
+                request["question_bank"].append(copy.deepcopy(DENSITY_QUESTIONS[1]))
+        _check_density(decisions)
+    _sync_style_selection_state(request)
     _add_native_template_dependencies(request)
     _add_academic_dependencies(request)
+    _add_competition_dependencies(request)
+    if request.get("story_intake"):
+        fields = _story_questions(request)
+        for key in {"takeaway","strongest_objection","story_direction"} - fields.keys():
+            if key in _question_ids(request):
+                request["question_bank"] = [q for q in request["question_bank"] if q["id"] != key]
+                request["answers"].pop(key, None)
+                request["decisions"].pop(key, None)
+        for key, prompt in fields.items():
+            if key not in _question_ids(request) and not _known_value(request["decisions"], key):
+                request["question_bank"].append(_brief_question(key, prompt))
     scheme = request.get("decisions", {}).get("production_scheme")
     if scheme in PRODUCTION_SCHEMES - {"direct_editable"} and not request["decisions"].get("reconstruction_mode"):
         if "reconstruction_mode" not in _question_ids(request):
@@ -576,6 +983,8 @@ def build_clarification_request(
     known: dict[str, Any] | None = None,
     title: str | None = None,
     academic: bool = False,
+    story: bool = False,
+    density: bool = False,
     offer_recording: bool = False,
     recording_mode: str = "replay",
 ) -> dict[str, Any]:
@@ -586,6 +995,8 @@ def build_clarification_request(
         raise ClarificationError("invalid production_scheme")
     if "reconstruction_mode" in known_fields and known_fields["reconstruction_mode"] not in RECONSTRUCTION_MODES:
         raise ClarificationError("invalid reconstruction_mode")
+    if "visual_style" in known_fields and not _is_valid_visual_style_choice(known_fields["visual_style"]):
+        raise ClarificationError("invalid visual_style")
     if "recording" in known_fields and known_fields["recording"] not in ("record", "live", "skip"):
         raise ClarificationError("recording must be record, live, or skip")
     if recording_mode not in ("replay", "live"):
@@ -599,6 +1010,10 @@ def build_clarification_request(
         catalog = ACADEMIC_QUESTIONS + [q for q in catalog if q["field"] not in replaced]
         if known_fields.get("source_policy") not in {None, "supplied_only", "research", "hybrid"}:
             raise ClarificationError("invalid source_policy")
+    density = density and canonical in ("new_deck", "paper_deck")
+    if density:
+        catalog = DENSITY_QUESTIONS + [q for q in catalog if q["field"] not in DENSITY_FIELDS]
+        story = True
     recording_intake = offer_recording and canonical in PRODUCTION_ROUTES
     if recording_intake:
         recording_question = LIVE_RECORDING_QUESTION if recording_mode == "live" else REPLAY_RECORDING_QUESTION
@@ -626,9 +1041,14 @@ def build_clarification_request(
         "native_template_intake": canonical in {"new_deck", "paper_deck", "template_fill"},
         "theme_image_intake": canonical in {"new_deck", "paper_deck", "template_fill"},
         "body_layout_intake": canonical in {"new_deck", "paper_deck"},
+        "style_intake": canonical in STYLE_ROUTES,
     }
     if recording_intake:
         request["recording_intake"] = recording_mode
+    if story and canonical in ("new_deck", "paper_deck"):
+        request["story_intake"] = True
+    if density:
+        request["density_intake"] = True
     return _refresh_round(request)
 
 
@@ -697,6 +1117,12 @@ def validate_clarification_request(request: dict[str, Any]) -> dict[str, Any]:
             answer not in option_map.get(question_id, set())
             and not (question_id == "production_scheme" and answer in PRODUCTION_SCHEMES)
             and not (question_id == "theme_image_source" and answer in THEME_IMAGE_SOURCES)
+            and not (question_id == "visual_style" and _is_valid_visual_style_choice(answer))
+            and not (
+                next((q.get("allow_free_text") for q in bank if q.get("id") == question_id), False)
+                and isinstance(answer, str)
+                and bool(answer.strip())
+            )
             and not (
                 next((q.get("allow_custom_hex") for q in bank if q.get("id") == question_id), False)
                 and _valid_academic_paper_theme(answer)
@@ -710,6 +1136,24 @@ def validate_clarification_request(request: dict[str, Any]) -> dict[str, Any]:
         planned_body_layout_mode(request.get("decisions", {}))
     except ClarificationError as exc:
         issues.append({"code": "BODY-LAYOUT-CHOICE-INVALID", "message": str(exc)})
+    if request.get("density_intake"):
+        brief = request.get("decisions", {})
+        for field in DENSITY_FIELDS:
+            if field not in unanswered and not _known_value(brief, field):
+                issues.append({"code": "DENSITY-BRIEF", "message": f"missing {field}"})
+        try:
+            check_preferences(brief)
+        except ValueError as exc:
+            issues.append({"code": "DENSITY-BRIEF", "message": str(exc)})
+    for field in _story_questions(request):
+        value = request.get("decisions", {}).get(field)
+        if field not in unanswered and (not isinstance(value, str) or not value.strip()):
+            issues.append({"code": "STORY-BRIEF", "message": f"missing story decision {field}"})
+    if _competition(request):
+        for key in COMPETITION_BRIEF:
+            value = request.get("decisions", {}).get(key)
+            if key not in unanswered and (not isinstance(value, str) or not value.strip()):
+                issues.append({"code": "COMPETITION-BRIEF", "message": f"missing competition decision {key}"})
     if (request.get("theme_confirmation_required")
             and not _valid_academic_paper_theme(request.get("decisions", {}).get("theme_palette"))
             and "theme_palette" not in unanswered):
@@ -719,6 +1163,12 @@ def validate_clarification_request(request: dict[str, Any]) -> dict[str, Any]:
             require_production_decisions(request.get("decisions", {}))
         except ClarificationError as exc:
             issues.append({"code": "PRODUCTION-CHOICE-MISSING", "message": str(exc)})
+    if status == "confirmed" and request.get("style_intake"):
+        decisions = request.get("decisions", {})
+        if not _has_resolved_style(decisions):
+            issues.append({"code": "STYLE-CHOICE-MISSING", "message": "confirmed deck request requires an explicit style or template decision"})
+        if (decisions.get("visual_style") == "user_template" or _has_user_reference_file(decisions)) and not _known_value(decisions, "reference_usage"):
+            issues.append({"code": "REFERENCE-USAGE-MISSING", "message": "user-supplied reference requires reference_usage decision"})
     if request.get("native_template_intake"):
         expected_native = copy.deepcopy(request)
         try:
@@ -740,8 +1190,13 @@ def validate_clarification_request(request: dict[str, Any]) -> dict[str, Any]:
         for field in _invalid_academic_text(request.get("decisions", {})):
             issues.append({"code": "ACADEMIC-TEXT", "message": f"{field} requires a non-empty string"})
         expected = copy.deepcopy(request)
+        _sync_style_selection_state(expected)
         _add_academic_dependencies(expected)
         required = {q["field"] for q in ACADEMIC_QUESTIONS + expected["question_bank"]}
+        if request.get("style_intake"):
+            required.discard("style_intent")
+            if status == "confirmed":
+                required.add("style_intent")
         for field in required:
             if not _known_value(request.get("decisions", {}), field) and field not in ids:
                 issues.append({"code": "ACADEMIC-MISSING", "message": f"missing academic requirement: {field}"})
@@ -783,6 +1238,7 @@ def answer_clarification_request(
 
     by_id = {str(item["id"]): item for item in request["question_bank"]}
     next_answers = dict(request.get("answers", {}))
+    recommended_used: set[str] = set()
     for question_id, option_id in answers.items():
         if question_id not in by_id:
             raise ClarificationError(f"unknown question id: {question_id}")
@@ -794,15 +1250,24 @@ def answer_clarification_request(
         valid_options = {str(option["id"]) for option in by_id[question_id]["options"]}
         if option_id in {"recommended", "recommendation", "按推荐"}:
             option_id = str(by_id[question_id]["recommended_option_id"])
+            recommended_used.add(question_id)
         if (
             option_id not in valid_options
             and not (question_id == "production_scheme" and option_id in PRODUCTION_SCHEMES)
             and not (question_id == "theme_image_source" and option_id in THEME_IMAGE_SOURCES)
+            and not (question_id == "visual_style" and _is_valid_visual_style_choice(option_id))
+            and not (
+                by_id[question_id].get("allow_free_text")
+                and isinstance(option_id, str)
+                and bool(option_id.strip())
+            )
             and not (by_id[question_id].get("allow_custom_hex") and _valid_academic_paper_theme(option_id))
         ):
             raise ClarificationError(f"invalid option {option_id!r} for question {question_id!r}")
         next_answers[question_id] = option_id
 
+    if request.get("density_intake"):
+        _check_density({**request["decisions"], **next_answers})
     request["answers"] = next_answers
     decisions = dict(request.get("decisions", {}))
     for question in request["question_bank"]:
@@ -812,7 +1277,8 @@ def answer_clarification_request(
     request["decisions"] = decisions
     origins = request.setdefault("answer_origins", {})
     for question_id in answers:
-        origins[question_id] = {"by": confirmed_by, "at": _now()}
+        origin_by = f"{confirmed_by}:recommended" if question_id in recommended_used else confirmed_by
+        origins[question_id] = {"by": origin_by, "at": _now()}
     request["last_answered_by"] = confirmed_by
     return _refresh_round(request)
 
@@ -834,6 +1300,12 @@ def amend_clarification_request(
         raise ClarificationError(f"cannot amend a {request.get('status')} request; use answer before confirmation")
 
     updated = copy.deepcopy(request)
+    if updated.get("density_intake"):
+        for item in DENSITY_QUESTIONS:
+            key = item["id"]
+            if key in answers and key not in _question_ids(updated):
+                updated["question_bank"].append(copy.deepcopy(item))
+                updated["answers"][key] = updated["decisions"].get(key)
     by_id = {str(item["id"]): item for item in updated["question_bank"]}
     next_answers = dict(updated.get("answers", {}))
     changes: dict[str, dict[str, Any]] = {}
@@ -853,6 +1325,12 @@ def amend_clarification_request(
                 option_id not in valid_options
                 and not (question_id == "production_scheme" and option_id in PRODUCTION_SCHEMES)
                 and not (question_id == "theme_image_source" and option_id in THEME_IMAGE_SOURCES)
+                and not (question_id == "visual_style" and _is_valid_visual_style_choice(option_id))
+                and not (
+                    question.get("allow_free_text")
+                    and isinstance(option_id, str)
+                    and bool(option_id.strip())
+                )
                 and not (question.get("allow_custom_hex") and _valid_academic_paper_theme(option_id))
             ):
                 raise ClarificationError(f"invalid option {option_id!r} for question {question_id!r}")
@@ -872,6 +1350,20 @@ def amend_clarification_request(
     origins = updated.setdefault("answer_origins", {})
     for question_id in answers:
         origins[question_id] = {"by": amended_by, "at": now}
+    # A revised argument needs a fresh direction. Cosmetic changes do not.
+    story_inputs = {"academic_goal", "purpose", "audience", "story_policy", "takeaway",
+                    "strongest_objection", "judging_focus", "project_proof", "content_boundaries",
+                    "source_policy", "research_scope", "material_inventory"}
+    if updated.get("density_intake"):
+        story_inputs.update(DENSITY_FIELDS)
+    if updated.get("story_intake") and any(
+        changes[k]["from"] != changes[k]["to"] for k in story_inputs & changes.keys()
+    ):
+        for key in ("story_direction", "creative_direction"):
+            if key not in answers and key in decisions:
+                changes[key] = {"from": decisions.pop(key), "to": None}
+                next_answers.pop(key, None)
+                origins.pop(key, None)
     updated["last_answered_by"] = amended_by
     amendments = updated.setdefault("amendments", [])
     record: dict[str, Any] = {"at": now, "by": amended_by, "changes": changes}
@@ -919,6 +1411,8 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--known-json", type=Path, help="JSON object of values already explicitly supplied by the user.")
     init.add_argument("--title")
     init.add_argument("--academic", action="store_true", help="Enable evidence-aware academic intake for a new content task.")
+    init.add_argument("--story", action="store_true", help="Resolve the takeaway, objection and narrative direction for new decks.")
+    init.add_argument("--density", action="store_true", help="Include story, page limits, reading mode, timing and required content.")
     init.add_argument("--offer-recording", action="store_true",
                       help="Ask separately about optional PowerPoint recording on new presentation routes.")
     init.add_argument("--recording-mode", choices=("replay", "live"), default="replay",
@@ -942,6 +1436,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     require = subparsers.add_parser("require", help="Exit successfully only when a request is confirmed.")
     require.add_argument("request", type=Path)
+
+    styles = subparsers.add_parser("styles", help="List scenario-matched style recommendations and preview image paths.")
+    styles.add_argument("--route", default="new_deck", help="Route id or alias.")
+    styles.add_argument("--scenario", default=None, help="Optional scenario profile or purpose.")
+    styles.add_argument("--scheme", default="direct_editable", choices=("direct_editable", "image_full_rebuild", "image_partial_rebuild"))
+    styles.add_argument("--judging-focus", default=None, help="Optional competition judging focus.")
+    styles.add_argument("--all", action="store_true", help="Show the complete style catalog instead of curated picks.")
     return parser
 
 
@@ -956,6 +1457,16 @@ def next_clarification_question(request: dict[str, Any]) -> dict[str, Any]:
     if not questions:
         return {'status': 'ready_for_summary', 'questions': [], 'decisions': request['decisions']}
     question = questions[0]
+    planning = (" 先按必显信息试排，单独保留封面等功能页，说明总页数、正文密度、净讲述用时、合页取舍和未解决的限制。"
+                if request.get("density_intake") else "")
+    if question["id"] == "story_direction":
+        return {"status": "needs_answer", "question_id": question["id"], "field": question["field"],
+                "instruction": "结合听众、目标、质疑和真实证据，说明推荐的开场、论证顺序、取舍和结尾。只有存在实质分歧时才给备选。记录用户认可的方案或明确授权。" + planning,
+                "questions": [{"title": question["prompt"]}]}
+    if question["id"] == "creative_direction":
+        return {"status": "needs_answer", "question_id": question["id"], "field": question["field"],
+                "instruction": "结合评审标准和已有证据，先提出两个不同的开场和关键画面，再请用户选择或授权。" + planning,
+                "questions": [{"title": question["prompt"]}]}
     if question.get('input_type') == 'text':
         return {'status': 'needs_material_inspection' if question.get('agent_inspection') else 'needs_answer',
                 'question_id': question['id'], 'field': question['field'],
@@ -969,6 +1480,36 @@ def next_clarification_question(request: dict[str, Any]) -> dict[str, Any]:
     result = {'status': 'needs_answer', 'question_id': question['id'], 'field': question['field'],
               'option_ids': [o['id'] for o in options],
               'questions': [{'title': title, 'options': labels}]}
+    if question['id'] == 'visual_style':
+        previews = []
+        for option in options:
+            rel = str(option.get('preview') or '').strip()
+            if rel and (REPO_ROOT / rel).is_file():
+                previews.append({
+                    'option_id': option['id'],
+                    'label': option['label'],
+                    'relative_path': rel,
+                    'path': (REPO_ROOT / rel).as_posix(),
+                    'alt': f"{option['label']} 风格预览",
+                })
+        if previews:
+            result['previews'] = previews
+        if question.get('recommendation_reason'):
+            result['recommendation_reason'] = question['recommendation_reason']
+        if question.get('style_library'):
+            result['style_library'] = question['style_library']
+        if question.get('scenario'):
+            result['scenario'] = question['scenario']
+        if question.get('delegated'):
+            result['instruction'] = (
+                "用户希望精简提问、由你给出有依据的方案：先内联展示主推风格和备选方向预览图，"
+                "说明推荐理由，用户确认或回复按推荐后直接推进。"
+            )
+        else:
+            result['instruction'] = (
+                "先内联展示候选风格预览图与推荐理由，再请用户选择；选查看更多可展开完整风格库，"
+                "用户提供自有模板或参考稿时转入保留范围确认。"
+            )
     if question['id'] == 'theme_palette' and ACADEMIC_PAPER_THEME_PREVIEW.is_file():
         result['preview'] = {
             'path': ACADEMIC_PAPER_THEME_PREVIEW.as_posix(),
@@ -1002,7 +1543,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "init":
             known = _read_json(args.known_json) if args.known_json else {}
             request = build_clarification_request(args.route, known=known, title=args.title,
-                                                  academic=args.academic, offer_recording=args.offer_recording,
+                                                  academic=args.academic, story=args.story, density=args.density, offer_recording=args.offer_recording,
                                                   recording_mode=args.recording_mode)
             _write_json(args.out, request)
             print(json.dumps(request, ensure_ascii=False, indent=2))
@@ -1034,6 +1575,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "require":
             request = require_confirmed(args.request)
             print(json.dumps({"status": "pass", "route": request["route"], "decisions": request["decisions"]}, ensure_ascii=False, indent=2))
+            return 0
+        if args.command == "styles":
+            decisions: dict[str, Any] = {"production_scheme": args.scheme}
+            if args.scenario:
+                decisions["scenario_profile"] = args.scenario
+            if args.judging_focus:
+                decisions["judging_focus"] = args.judging_focus
+            payload = recommend_styles(canonical_route(args.route), decisions, show_all=args.all)
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
             return 0
     except (ClarificationError, OSError, json.JSONDecodeError) as exc:
         print(json.dumps({"status": "fail", "error": str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)

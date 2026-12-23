@@ -2,7 +2,7 @@
 
 此库为图片路线提供视觉参考，与原生可编辑 PPT 模板库独立。
 `registry.json` 是图片参考清单；`index.html` 是本地浏览入口。
-每个主 PNG 按原始顺序展示一份 PPT 的全部页面，并附原页码。
+每个主 PNG 按顺序展示整套页面。原稿未编号时，预览沿用全稿省略页码的约定。
 `*_preview.jpg` 仅用于浏览，生成时优先读取完整 PNG。
 
 ## 使用范围
@@ -46,3 +46,8 @@
 | `defense_dark_blue_leftnav` | 毕业答辩-深蓝左导航 |
 | `defense_burgundy_leftnav` | 毕业答辩-酒红左导航 |
 | `proposal_blue_white` | 开题答辩-蓝白 |
+| `competition_deep_blue` | 国赛路演-深蓝科技 |
+
+## 国赛路演-深蓝科技
+
+选择 `competition_deep_blue` 后，按[竞赛工作流](../../workflows/creative-competition.md)处理证据、技术结构与演讲节奏。五页参考图来自本项目重建的公开技术案例。图形是示意，数据及技术归属见 [NASA 首次制氧说明](https://www.nasa.gov/news-release/nasas-perseverance-mars-rover-extracts-first-oxygen-from-red-planet/)与 [JPL 任务总结](https://www.jpl.nasa.gov/news/nasas-oxygen-generating-experiment-moxie-completes-mars-mission/)。新稿应换用当前项目内容与视觉对象。

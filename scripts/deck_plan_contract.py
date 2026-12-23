@@ -341,6 +341,17 @@ def validate_deck_plan_file(path: Path, *, repo_root: Path | None = None) -> dic
         else:
             report["clarification_status"] = "confirmed"
             report["clarification_decisions"] = request.get("decisions", {})
+            if request.get("story_intake"):
+                try:
+                    from scripts.story_review import story_review
+                except ModuleNotFoundError:
+                    from story_review import story_review
+                story = story_review(plan, request=request)
+                report["story_review"] = story
+                if story["status"] == "fail":
+                    report["issues"].extend(item for item in story["issues"] if item["severity"] == "error")
+                    report["status"] = "fail"
+                    report["issue_count"] = len(report["issues"])
             if request.get("academic_intake") and plan.get("academic_brief") != request.get("decisions"):
                 report["issues"].append(issue(
                     "DECK-PLAN-ACADEMIC-BRIEF",

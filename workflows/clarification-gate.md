@@ -10,6 +10,10 @@ PPTX beautification, PPTX distillation, and native enhancement.
 
 ## Default: adaptive conversational interview
 
+For new content, use [story preflight](story-preflight.md) and add
+`--story --density` to initialization. Skip new-content questions for
+[targeted edits](targeted-edit.md).
+
 Use native popup questions in the current conversation. Do not open the browser
 or send the user to a form unless they explicitly ask. Follow the conversation
 protocol in `skills/easyslides-clarify/SKILL.md`; a catalog supplies possible
@@ -98,12 +102,18 @@ scheme question, adds the reconstruction-mode question for an image route, and
 rejects a confirmed request without these decisions. The build and image-init
 entry points check the recorded choices before creating outputs.
 
+## Scene-aware style choice
+
+For new and paper decks, offer a scenario-matched `visual_style` recommendation
+and previews after confirming the production scheme. Respect explicit templates
+and references; user-supplied references also require a `reference_usage`
+decision. Existing requests without `style_intake` keep their legacy behavior.
+
 ## Native default, color and identity
 
-After a native choice, when no template is specified, automatically select
-`academic_general` from `templates/layouts/academic_general/`, as
-declared by `template_policy.json.default_native_template_id`. Do not ask the
-user to select the default template. Explicit templates take precedence;
+After a native choice, recommend `academic_general` as the default when
+appropriate; use it after the user confirms the style. Older requests without
+`style_intake` retain the prior automatic default. Explicit templates take precedence;
 raw PPTX template-fill and existing-slide edits keep their selected source.
 
 Ask color next (academic blue, purple, dark green, technology blue or custom

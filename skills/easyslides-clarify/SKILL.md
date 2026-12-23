@@ -99,15 +99,33 @@ mode is unavailable or for the follow-up after recording.
 Do not ask open-ended “请再描述一下” questions when a choice set can expose
 the ambiguity. Do not ask again for a value the user already made explicit.
 
+## Scene-aware style choice (`visual_style`)
+
+For new and paper decks, ask for a visual style after the production scheme
+and scenario are known. Offer a justified recommendation with preview images
+and alternatives; do not silently select a template. Use `clarify styles` to
+inspect the catalog. Ordinary academic reports recommend `academic_general`,
+defenses recommend navigation templates, and competition pitches can use a
+custom visual or an image reference. Explicit user choices take precedence.
+An uploaded reference triggers `reference_usage` to choose filling, redesign,
+style inspiration, reusable distillation, or faithful editable reconstruction.
+If the user delegates the choice, present a reasoned recommendation and obtain
+approval. Older saved requests retain their existing choices.
+
+For new content, initialize with `--story --density` alongside the applicable
+academic and recording flags. Confirm narrative, evidence, page count and timing
+before production. Reserve the cover and other functional pages separately;
+only body pages share density budgets. See [story preflight](../../workflows/story-preflight.md).
+
 ## State contract
 
 Use the repository question catalog and state machine:
 
 The first unresolved production question is the route. After `direct_editable`
-is chosen for a new deck and no template was specified, the state machine
-selects the official default `academic_general`. Explicit templates take
-precedence. The next question is theme color: record `theme_palette` as a preset
-or confirmed `#RRGGBB`; skip known choices. Read
+is chosen for a new deck, offer `visual_style` recommendations unless a style
+was specified. Explicit templates take precedence; older saved requests retain
+their previous default behavior. If `academic_general` is selected, ask theme
+color: record `theme_palette` as a preset or confirmed `#RRGGBB`; skip known choices. Read
 `references/default-academic-template.md` for the complete intake and method.
 
 Next ask how to obtain the “主题图”: reuse the template's 14 discipline theme
@@ -158,7 +176,7 @@ Copy the confirmed `decisions` into `deck_plan.json` as `academic_brief` and
 retain the sibling `clarification_request.json` for the existing plan gate.
 
 ```powershell
-python scripts/easyslides.py clarify init --route new_deck --out <project>/clarification_request.json
+python scripts/easyslides.py clarify init --route new_deck --story --density --out <project>/clarification_request.json
 python scripts/easyslides.py clarify answer <project>/clarification_request.json --answer purpose=defense
 python scripts/easyslides.py clarify next <project>/clarification_request.json
 python scripts/easyslides.py clarify require <project>/clarification_request.json

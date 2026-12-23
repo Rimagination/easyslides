@@ -24,6 +24,10 @@ modes.
 
 ## Route Authority
 
+For bounded edits to an existing PPTX, use [targeted editing](workflows/targeted-edit.md)
+without regenerating the deck. For new content, add `--story --density` to
+`clarify init` and follow [story preflight](workflows/story-preflight.md).
+
 Default onboarding is a conversation, not a browser workflow. Ask targeted
 native popup questions, one consequential question at a time, adapting to each
 answer until the brief is executable. Skip known facts; resolve conflicting
@@ -617,8 +621,10 @@ Once consequential questions are resolved, summarize the brief and output
 
 Choose the design foundation from the confirmed scenario and template route:
 
-- For new native editable work without a user template, bind
-  `templates/layouts/academic_general/` and follow its default method.
+- For new native editable work, offer scenario-matched `visual_style` options.
+  Recommend `academic_general` for ordinary academic reports; bind the
+  user's selected template and follow its method. Older saved requests retain
+  their existing choices.
 - If the user provides an explicit template path, inspect that template and bind
   the story roles to its available shells or reusable modules.
 - If the user asks to use an available EasySlides template, select the best

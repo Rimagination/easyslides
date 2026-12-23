@@ -24,6 +24,7 @@ class ScenarioProfileTests(unittest.TestCase):
                 "lab_progress",
                 "workshop_training",
                 "conference_talk",
+                "creative_competition",
             },
         )
 

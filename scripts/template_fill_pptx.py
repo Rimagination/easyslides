@@ -16,6 +16,7 @@ import sys
 from io import BytesIO
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 import zipfile
 from xml.etree import ElementTree as ET
@@ -49,7 +50,6 @@ SHARED_REL_TYPES = {
         "tableStyles",
     )
 }
-STAGE_OWNED_REL_TYPES = {CHART_REL_TYPE, NOTES_SLIDE_REL_TYPE, SLIDE_REL_TYPE}
 
 ET.register_namespace("", PACKAGE_REL_NS)
 ET.register_namespace("p", PRESENTATION_NS)
@@ -99,8 +99,17 @@ def _qn(namespace: str, tag: str) -> str:
     return f"{{{namespace}}}{tag}"
 
 
+def _check_unique_part_names(package: zipfile.ZipFile) -> None:
+    seen = set()
+    for name in package.namelist():
+        if name in seen:
+            raise ValueError(f"Duplicate PPTX part: {name}")
+        seen.add(name)
+
+
 def _zip_entries(pptx_path: Path) -> dict[str, bytes]:
     with zipfile.ZipFile(pptx_path, "r") as zf:
+        _check_unique_part_names(zf)
         return {info.filename: zf.read(info.filename) for info in zf.infolist() if not info.is_dir()}
 
 
@@ -573,17 +582,16 @@ def _clone_private_dependency(
     entries: dict[str, bytes],
     content_root: ET.Element,
     *,
-    owner_part: str,
     source_part: str,
     cloned: dict[str, str],
 ) -> str | None:
+    if source_part in cloned:
+        return cloned[source_part]
     if source_part not in entries:
         return None
     content_type = _override_content_type(content_root, source_part)
     if content_type is None:
         return None
-    if source_part in cloned:
-        return cloned[source_part]
 
     new_part = _allocate_sibling_part(entries, source_part)
     entries[new_part] = entries[source_part]
@@ -620,21 +628,26 @@ def _rewrite_private_dependency_rels(
         if rel.attrib.get("TargetMode") == "External":
             continue
         rel_type = rel.attrib.get("Type")
-        if rel_type in SHARED_REL_TYPES or rel_type in STAGE_OWNED_REL_TYPES:
+        if rel_type in SHARED_REL_TYPES or rel_type == CHART_REL_TYPE:
             continue
         target = rel.attrib.get("Target")
         if not target:
             continue
         source_part = _normalize_part(target, owner_part)
+        # Follow the notes back-reference to this clone, without recursively
+        # copying unrelated slides linked from the source.
+        if rel_type == SLIDE_REL_TYPE and source_part not in cloned:
+            continue
         new_part = _clone_private_dependency(
             entries,
             content_root,
-            owner_part=owner_part,
             source_part=source_part,
             cloned=cloned,
         )
         if new_part:
             rel.set("Target", _relative_target(owner_part, new_part))
+        elif rel_type == NOTES_SLIDE_REL_TYPE:
+            raise ValueError(f"Cannot clone notes slide: {source_part}")
 
 
 def _clone_plan_slides(source: Path, output: Path, plan_slides: list[dict[str, Any]]) -> None:
@@ -675,7 +688,7 @@ def _clone_plan_slides(source: Path, output: Path, plan_slides: list[dict[str, A
                 content_root,
                 slide_rels_root,
                 owner_part=new_part,
-                cloned={},
+                cloned={source_part: new_part},
             )
             entries[new_rels] = ET.tostring(
                 slide_rels_root,
@@ -933,7 +946,19 @@ def apply_plan(plan: dict[str, Any], output_path: str | Path) -> None:
     source = Path(plan["source_pptx"])
     output = Path(output_path)
     plan_slides = plan.get("slides", [])
-    _clone_plan_slides(source, output, plan_slides)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as tmp:
+        staged = Path(tmp) / "filled.pptx"
+        _clone_plan_slides(source, staged, plan_slides)
+        _apply_shape_edits(staged, plan_slides)
+        # Chart edits read the ZIP into a dict, which would hide duplicate names.
+        with zipfile.ZipFile(staged) as package:
+            _check_unique_part_names(package)
+        _apply_chart_edits(staged, plan_slides)
+        staged.replace(output)
+
+
+def _apply_shape_edits(output: Path, plan_slides: list[dict[str, Any]]) -> None:
     prs = Presentation(str(output))
     for plan_slide, slide in zip(plan_slides, prs.slides):
         replacements = {
@@ -953,7 +978,6 @@ def apply_plan(plan: dict[str, Any], output_path: str | Path) -> None:
                         col = int(cell["col"])
                         shape.table.cell(row, col).text = str(cell["text"])
     prs.save(str(output))
-    _apply_chart_edits(output, plan_slides)
 
 
 def build_parser() -> argparse.ArgumentParser:

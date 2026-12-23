@@ -10,6 +10,9 @@ file wins for route selection; the selected workflow then owns execution.
 
 ## Mandatory production-scheme choice
 
+For new content, follow [story preflight](story-preflight.md). An isolated
+change to an existing PPTX goes to [targeted editing](targeted-edit.md).
+
 Before routing any new or regenerated PPT, require an explicit user choice among
 the three production schemes in `workflows/clarification-gate.md`. An unspecified
 scheme MUST trigger that question even when all other requirements are clear.
@@ -19,13 +22,15 @@ routing only after this choice, subject to the selected route's prerequisites.
 The normal initial question offers native editable or images followed by editable
 reconstruction; explicit partial-image reconstruction stays supported.
 
-For new `direct_editable` content with no specified template, select the official
-`academic_general` default from `templates/template_policy.json`. This is a
-real template binding without an explicit path. Confirm color and theme-image
-source (existing theme images or a dedicated generated image), inspect discipline,
-presenter, school and date, and resolve missing facts before production; read
-`references/default-academic-template.md`. Explicit templates, raw template fills,
-approved image references and existing-deck edits retain their route and source.
+For new `direct_editable` content, offer a scenario-matched `visual_style`
+recommendation and alternatives unless a style is already explicit. Recommend
+the official `academic_general` default for ordinary academic reports, but bind
+the selected style only after the user's choice. Older saved requests retain
+their previous behavior. When `academic_general` is selected, confirm color and
+theme-image source, inspect discipline, presenter, school and date, and resolve
+missing facts before production; read `references/default-academic-template.md`.
+Explicit templates, raw template fills, approved image references and
+existing-deck edits retain their route and source.
 
 ## Image-reference template routing
 
@@ -93,6 +98,7 @@ request is confirmed.
 
 | Request shape | Route | Forbidden route | Preconditions | Output contract |
 |---|---|---|---|---|
+| Change selected text, pictures, groups, pages or table cells | `targeted-edit` | Regenerate the deck | Existing PPTX and unambiguous targets | Validated copy and selected previews |
 | Topic only, no source facts | `topic-research`, then main `SKILL.md` pipeline | Main pipeline with invented facts | Web/source gathering is allowed, or user supplies facts | Research Markdown and assets imported as source material |
 | Source material can become a new story | Main `SKILL.md` pipeline | Direct PPTX edit workflows | PDF/DOCX/URL/Markdown/text/conversation content exists and clarification is confirmed | `deck_plan.json`, `design_spec.md`, `spec_lock.md`, `svg_output/`, exported PPTX |
 | PPTX is source material and may change page count/order | Main `SKILL.md` pipeline with PPTX Markdown/intake | Native fill/enhance routes | User allows re-outline, split, merge, drop, or reorder | New EasySlides-generated editable PPTX |

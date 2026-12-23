@@ -151,13 +151,13 @@ dsh plugin --profile desktop add easyslides
 | [![defense_leftnav](assets/readme/previews/template-defense-leftnav.webp)](site/assets/slides/work-02/slide-08.jpg) | [![defense_topnav](assets/readme/previews/template-defense-topnav.webp)](site/assets/slides/work-03/slide-08.jpg) | [![nsfc_defense](assets/readme/previews/template-nsfc-defense.webp)](site/assets/slides/work-04/slide-05.jpg) | [![thu_speech](assets/readme/previews/template-thu-speech.webp)](site/assets/slides/work-05/slide-08.jpg) |
 
 <details>
-<summary><strong>图片路线：13 套参考风格</strong>（点击展开精选预览，支持自带 PPT 或参考图）</summary>
+<summary><strong>图片路线：14 套参考风格</strong>（点击展开精选预览，支持自带 PPT 或参考图）</summary>
 
 | 国自然 · 绿色 (`nsfc_green`) | 国自然 · 紫色 (`nsfc_purple`) | 重点研发 · 蓝色科技 (`zdyf_blue`) |
 | :---: | :---: | :---: |
 | [![国自然绿色图片参考风格](assets/readme/previews/reference-nsfc-green.webp)](templates/image_references/nsfc_green.png) | [![国自然紫色图片参考风格](assets/readme/previews/reference-nsfc-purple.webp)](templates/image_references/nsfc_purple.png) | [![重点研发蓝色科技图片参考风格](assets/readme/previews/reference-zdyf-blue.webp)](templates/image_references/rdp_blue_technology.png) |
 
-[浏览全部 13 套图片参考风格](https://easyslides.scansci.com/?library=image#catalog)
+[浏览全部 14 套图片参考风格](https://easyslides.scansci.com/?library=image#catalog)
 
 </details>
 

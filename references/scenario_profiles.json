@@ -531,6 +531,28 @@
         ]
       }
     },
+    "creative_competition": {
+      "display_name": "挑战杯与创意竞赛路演",
+      "structure_strength": "weak",
+      "typical_slide_count": {"min": 5, "max": 16},
+      "default_story_spine": ["scene", "friction", "original_move", "demonstration", "proof", "limits", "next_step"],
+      "story_options": {
+        "working_prototype": ["live_demo", "previous_failure", "mechanism", "comparison", "limits", "next_test"],
+        "field_innovation": ["observed_moment", "unmet_need", "co_design", "field_feedback", "impact_boundary"],
+        "creative_concept": ["visual_premise", "audience_experience", "design_choices", "iteration", "feasibility"]
+      },
+      "required_rules": [
+        "judging_criteria_addressed", "original_contribution_explicit",
+        "distinguish_demonstrated_from_proposed", "source_traceability", "text_fit"
+      ],
+      "recommended_rules": ["project_specific_visual_motif", "vary_composition_with_evidence", "time_budget_respected"],
+      "relaxable_rules": ["academic_section_order", "formal_toc", "white_background", "three_color_limit"],
+      "template_policy": {
+        "template_controls_visuals": true,
+        "template_may_override": ["palette", "title_treatment", "background_treatment"],
+        "template_must_not_override": ["source_traceability", "text_fit", "template_geometry_integrity", "distinguish_demonstrated_from_proposed"]
+      }
+    },
     "conference_talk": {
       "display_name": "学术会议报告",
       "structure_strength": "strong",

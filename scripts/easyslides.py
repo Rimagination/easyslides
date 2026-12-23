@@ -32,6 +32,9 @@ DELEGATED_COMMANDS = {
     "template-gate": "template_production_gate.py",
     "template-visual-invariants": "template_visual_invariants.py",
     "template-fill": "template_fill_pptx.py",
+    "edit": "pptx_edit.py",
+    "story": "story_review.py",
+    "density": "density_plan.py",
     "enhance": "native_enhance_pptx.py",
     "beautify": "beautify_pptx.py",
     "review": "visual_review.py",
@@ -83,6 +86,9 @@ def build_parser() -> argparse.ArgumentParser:
             "  template-gate Fail-closed semantic template production gate\n"
             "  template-visual-invariants Validate declared text-centre and mirror invariants\n"
             "  template-fill Native PPTX template library fill\n"
+            "  edit          Inspect and patch specific PPTX objects and table cells\n"
+            "  story         Check the confirmed brief, argument and repeated layouts\n"
+            "  density       Plan or audit page count, visible content and speaking time\n"
             "  enhance       Native append-only PPTX notes/audio/timing enhancement\n"
             "  beautify      Conservative 1:1 PPTX beautification\n"
             "  review        Visual review package generation\n"
@@ -120,7 +126,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _delegate(command: str, args: list[str]) -> int:
     script = SCRIPTS_DIR / DELEGATED_COMMANDS[command]
-    return subprocess.run([sys.executable, str(script), *args], cwd=SCRIPTS_DIR.parent).returncode
+    python = [sys.executable, "-X", "utf8"] if sys.flags.utf8_mode else [sys.executable]
+    return subprocess.run([*python, str(script), *args], cwd=SCRIPTS_DIR.parent).returncode
 
 
 def main(argv: list[str] | None = None) -> int:

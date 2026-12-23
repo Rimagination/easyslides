@@ -11,9 +11,11 @@ formal means one of the eight IDs in `templates/template_policy.json`.
 - **Generated index**: [layouts_index.json](./layouts_index.json) is the
   human-facing projection of the retained formal library. Non-legacy packages
   are archived outside the project.
-- **Selection rule**: after the user chooses native editable production, use
-  `academic_general` if no template was specified. Explicit user templates
-  take precedence. Confirm color and inspect discipline/presenter information.
+- **Selection rule**: after the user chooses native editable production, offer
+  scene-aware style recommendations and alternatives unless a choice is explicit.
+  Recommend `academic_general` for ordinary academic reports. Explicit user
+  templates take precedence. For that template, confirm color and inspect
+  discipline/presenter information.
 - **Legacy aliases**: [aliases.json](./aliases.json) maps old IDs such as
   `defense_s01` and `literature_s01` to their maintained replacements.
   The customized default is now `academic_general`; the former general pack is

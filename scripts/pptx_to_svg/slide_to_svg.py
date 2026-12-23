@@ -22,7 +22,7 @@ animation anchor.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from xml.etree import ElementTree as ET
 
 from .color_resolver import ColorPalette, find_color_elem, resolve_color
@@ -76,6 +76,7 @@ class AssemblyContext:
     # Accumulated outputs
     defs: list[str] = field(default_factory=list)
     media: dict[str, bytes] = field(default_factory=dict)
+    group_fill: ET.Element | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -396,7 +397,10 @@ def _build_geometry_xml(node: ShapeNode, sp_pr: ET.Element | None,
     style_defaults = _resolve_shape_style_defaults(node, ctx)
 
     # Fill / stroke / effect
-    fill = resolve_fill(sp_pr, ctx.palette,
+    fill_source = sp_pr
+    if sp_pr is not None and sp_pr.find("a:grpFill", NS) is not None:
+        fill_source = ctx.group_fill
+    fill = resolve_fill(fill_source, ctx.palette,
                         id_prefix="g", id_seq=ctx.grad_seq)
     stroke = resolve_stroke(
         sp_pr, ctx.palette,
@@ -546,6 +550,10 @@ def _convert_connector(node: ShapeNode, ctx: AssemblyContext, *, top_level: bool
 
 def _convert_group(node: ShapeNode, ctx: AssemblyContext, *, top_level: bool) -> str:
     """Render group contents flat (children already remapped to slide space)."""
+    # Only explicit grpFill children inherit; scope the paint to this subtree.
+    properties = node.xml.find("p:grpSpPr", NS)
+    if properties is None or properties.find("a:grpFill", NS) is None:
+        ctx = replace(ctx, group_fill=properties)
     inner_parts: list[str] = []
     for child in node.children:
         chunk = _convert_node(child, ctx, top_level=False)

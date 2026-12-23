@@ -11,13 +11,18 @@ def test_new_deck_asks_route_before_assigning_the_native_default():
     assert first['option_ids'] == ['direct_editable', 'image_full_rebuild']
     assert 'template_id' not in request['decisions']
     request = answer_clarification_request(request, {'production_scheme': 'direct_editable'})
+    assert next_clarification_question(request)['question_id'] == 'purpose'
+    request = answer_clarification_request(request, {'purpose': 'defense'})
+    assert next_clarification_question(request)['question_id'] == 'visual_style'
+    request = answer_clarification_request(request, {'visual_style': 'recommended'})
     assert request['decisions']['template_id'] == 'academic_general'
-    assert request['template_selection']['source'] == 'project_default'
+    assert request['template_selection']['source'] == 'recommended_confirmed'
     assert next_clarification_question(request)['question_id'] == 'theme_palette'
 
 
 def test_native_default_requires_color_and_source_located_identity_before_production():
-    known = dict(production_scheme='direct_editable', presentation_mode='standard',
+    known = dict(production_scheme='direct_editable', visual_style='academic_general',
+                 report_occasion='group_meeting', presentation_mode='standard',
                  audience='specialists', evidence_scope='selected', story_policy='paper_order')
     request = build_clarification_request('paper_deck', known=known)
     assert request['status'] == 'needs_confirmation'
@@ -44,7 +49,8 @@ def test_native_default_requires_color_and_source_located_identity_before_produc
 
 def test_generated_theme_image_is_an_explicit_choice_and_is_not_reasked():
     request = build_clarification_request('paper_deck', known={
-        'production_scheme':'direct_editable', 'theme_palette':'academic_green'
+        'production_scheme':'direct_editable', 'visual_style':'academic_general',
+        'report_occasion':'group_meeting', 'theme_palette':'academic_green'
     })
     assert next_clarification_question(request)['question_id'] == 'theme_image_source'
     request = answer_clarification_request(request, {'theme_image_source':'generate_new'})
@@ -54,7 +60,8 @@ def test_generated_theme_image_is_an_explicit_choice_and_is_not_reasked():
 
 def test_user_provided_theme_image_skips_the_source_question():
     request = build_clarification_request('paper_deck', known={
-        'production_scheme':'direct_editable', 'theme_palette':'academic_green',
+        'production_scheme':'direct_editable', 'visual_style':'academic_general',
+        'report_occasion':'group_meeting', 'theme_palette':'academic_green',
         'theme_image_path':'user_selected_topic.png'
     })
     assert request['decisions']['theme_image_source'] == 'user_provided'
@@ -105,6 +112,7 @@ def test_existing_approved_request_is_not_reopened_for_new_default():
     })
     assert request['status'] == 'confirmed'
     request.pop('native_template_intake')
+    request.pop('style_intake')
     request['decisions'].pop('template_id')
     assert validate_clarification_request(request)['status'] == 'pass'
     assert next_clarification_question(request)['status'] == 'ready_for_summary'
@@ -162,6 +170,7 @@ def test_image_answer_drives_followup_and_stops_when_clear():
 def test_explicit_choices_are_not_reasked():
     request = build_clarification_request('new_deck', known={
         'purpose':'defense','audience':'peers','production_scheme':'direct_editable',
+        'visual_style':'academic_general',
         'theme_palette':'academic_green','presentation_identity':'材料已核实；身份信息用户要求省略。',
         'theme_image_source':'template_assets', 'body_layout_mode':'template_layouts'
     })

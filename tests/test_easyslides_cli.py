@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -22,6 +23,20 @@ def run_cli(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 class EasySlidesCliTests(unittest.TestCase):
+    def test_delegated_command_inherits_explicit_utf8_mode(self):
+        result = subprocess.run(
+            [sys.executable, "-X", "utf8", "scripts/easyslides.py", "clarify", "styles",
+             "--route", "new_deck", "--scheme", "image_full_rebuild",
+             "--scenario", "creative_competition"],
+            cwd=ROOT,
+            capture_output=True,
+            env={**os.environ, "PYTHONUTF8": "0"},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", errors="replace"))
+        payload = json.loads(result.stdout.decode("utf-8"))
+        self.assertEqual(payload["recommended_id"], "competition_deep_blue")
+        self.assertIn("国赛", payload["options"][0]["label"])
+
     def test_help_is_printable_and_lists_product_commands(self):
         result = run_cli("scripts/easyslides.py", "--help")
 

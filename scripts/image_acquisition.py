@@ -807,6 +807,38 @@ def _run_api_generation(manifest_path: Path, output_dir: Path) -> int:
     return int(result.returncode)
 
 
+def _review_full_slide_content(manifest_path, manifest):
+    """Check planned copy before even a partial batch of full-slide generation."""
+    try:
+        from scripts.story_review import review_project
+        from scripts.density_plan import missing_anchors
+    except ModuleNotFoundError:
+        from story_review import review_project
+        from density_plan import missing_anchors
+    folder = manifest_path.parent
+    if not (folder / "clarification_request.json").is_file():
+        folder = folder.parent
+    brief = folder / "clarification_request.json"
+    if not brief.is_file() or not json.loads(brief.read_text(encoding="utf-8-sig")).get("density_intake"):
+        return
+    plan = json.loads((folder / "deck_plan.json").read_text(encoding="utf-8-sig"))
+    report = review_project(plan, folder, always=True, expected_scheme="image_full_rebuild")
+    if report["status"] != "pass":
+        raise ImageAcquisitionError(f"Story preflight failed: {report['issues']}")
+    slides = plan["slides"]
+    units = {row["id"]: row for row in plan["content_units"]}
+    if (manifest.get("pagination") or {}).get("total") != len(slides):
+        raise ImageAcquisitionError("Image pagination differs from the approved page budget")
+    for item in manifest["items"]:
+        index = item.get("page")
+        if type(index) is not int or not 1 <= index <= len(slides):
+            raise ImageAcquisitionError("Image must reference a planned page")
+        for key in slides[index-1]["unit_ids"]:
+            missing = missing_anchors(units[key], item["prompt"])
+            if missing:
+                raise ImageAcquisitionError(f"DENSITY-VISIBLE: page {index} prompt lacks {missing}")
+
+
 def prepare_acquisition(
     manifest_path: str | Path,
     *,
@@ -820,6 +852,8 @@ def prepare_acquisition(
     manifest_path = Path(manifest_path).resolve()
     output_root = Path(output_dir).resolve() if output_dir else manifest_path.parent
     manifest = load_image_resource_manifest(manifest_path)
+    if manifest.get("purpose") == "slide_reconstruction":
+        _review_full_slide_content(manifest_path, manifest)
     reconciliation = reconcile_manifest(manifest_path, output_dir=output_root, write=True)
     manifest = load_image_resource_manifest(manifest_path)
     resolution = resolve_acquisition_path(

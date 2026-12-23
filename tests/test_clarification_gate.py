@@ -28,6 +28,8 @@ class ClarificationGateTests(unittest.TestCase):
         )
 
         self.assertEqual(request["status"], "needs_confirmation")
+        self.assertIn("visual_style", request["pending_question_ids"])
+        request = answer_clarification_request(request, {"visual_style": "academic_general"})
         self.assertEqual(request["pending_question_ids"], ["theme_palette", "theme_image_source", "body_layout_mode",
                                                           "presentation_identity", "page_budget", "canvas_format"])
         self.assertEqual(len(request["questions"]), 3)
@@ -47,6 +49,7 @@ class ClarificationGateTests(unittest.TestCase):
         request = build_clarification_request(
             "new_deck",
             known={"production_scheme": "direct_editable", "purpose": "defense", "audience": "peers", "story_policy": "restructure",
+                   "visual_style": "academic_general",
                    "theme_palette": "academic_blue", "theme_image_source": "template_assets", "body_layout_mode": "template_layouts",
                    "presentation_identity": "已检查材料，身份字段用户明确省略。"},
         )
@@ -69,6 +72,7 @@ class ClarificationGateTests(unittest.TestCase):
 
         deck = {
             "production_scheme": "direct_editable", "purpose": "defense", "audience": "peers",
+            "visual_style": "academic_general",
             "story_policy": "restructure", "theme_palette": "academic_green",
             "theme_image_source": "template_assets", "presentation_identity": "用户明确省略署名。",
             "page_budget": "standard", "body_layout_mode": "template_layouts",
@@ -100,6 +104,7 @@ class ClarificationGateTests(unittest.TestCase):
             request = build_clarification_request("new_deck")
             for answers in (
                 {"production_scheme": "direct_editable", "purpose": "defense", "audience": "peers", "story_policy": "restructure"},
+                {"visual_style": "academic_general"},
                 {"page_budget": "standard", "canvas_format": "16:9", "theme_palette": "academic_blue",
                  "theme_image_source": "template_assets", "body_layout_mode": "template_layouts",
                  "presentation_identity": "材料已检查；身份字段用户明确省略。"},

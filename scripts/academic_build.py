@@ -66,7 +66,8 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
 def _resolve_template_dir(plan: dict[str, Any], explicit: Path | None) -> Path:
     if explicit is not None:
         return explicit.resolve()
-    template_id = str(plan.get("template_id") or "academic_general").strip()
+    brief = plan.get("academic_brief") or plan.get("decisions") or {}
+    template_id = str(plan.get("template_id") or brief.get("template_id") or "academic_general").strip()
     candidate = REPO_ROOT / "templates" / "layouts" / template_id
     if candidate.is_dir():
         return candidate.resolve()
@@ -214,7 +215,7 @@ def run_academic_build(
 
     measure_report_path = project / "reports" / "visual_measure_report.json"
     measure_args = build_visual_measure_parser().parse_args(
-        ["--pptx", str(resolved_pptx), "--report", str(measure_report_path)]
+        ["--pptx", str(resolved_pptx), "--strict-text", "--report", str(measure_report_path)]
     )
     gates = collect_gate_reports(measure_args)
     measure_report = build_visual_measure_report(gates)

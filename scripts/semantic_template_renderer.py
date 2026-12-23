@@ -25,14 +25,22 @@ from defusedxml.ElementTree import parse as parse_untrusted_svg
 from defusedxml.common import DefusedXmlException
 
 try:
-    from scripts.academic_composition import FUNCTIONAL_ROLES, render_composition, resolve_composition, validate_academic_authoring
+    from scripts.open_body import check_local_layers, render_open_body
+    from scripts.story_review import review_project
+    from scripts.layout_metrics import estimate_text_width_px
+    from scripts.academic_composition import CONTRACT, FUNCTIONAL_ROLES, body_geometry, render_composition, resolve_composition, validate_academic_authoring
+    from scripts.deck_execution_lock import validate_deck_execution_lock
     from scripts.svg_slot_binding import set_image_slot_href, slot_content_node
     from scripts.academic_paper_visuals import VisualSelectionError, select_discipline_image
     from scripts.institution_logo import fetch_logo, identify_presenter_institution
     from scripts.clarification_gate import ClarificationError, planned_body_layout_mode
     from scripts.template_palette import PaletteError, apply_color_replacements, palette_color_replacements, read_palette_catalog
 except ModuleNotFoundError:  # direct script execution
-    from academic_composition import FUNCTIONAL_ROLES, render_composition, resolve_composition, validate_academic_authoring
+    from open_body import check_local_layers, render_open_body
+    from story_review import review_project
+    from layout_metrics import estimate_text_width_px
+    from academic_composition import CONTRACT, FUNCTIONAL_ROLES, body_geometry, render_composition, resolve_composition, validate_academic_authoring
+    from deck_execution_lock import validate_deck_execution_lock
     from svg_slot_binding import set_image_slot_href, slot_content_node
     from academic_paper_visuals import VisualSelectionError, select_discipline_image
     from institution_logo import fetch_logo, identify_presenter_institution
@@ -157,6 +165,8 @@ def load_template(template_dir: str | Path) -> SemanticTemplate:
         if (canonical / "layouts.json").is_file():
             root = canonical.resolve()
     layouts_payload = _read_json(root / "layouts.json")
+    if layouts_payload.get("render_intent") == "source_review_only":
+        raise SemanticTemplateError("This projection includes source material. Use the reusable.template_dir from distill.")
     variants_payload = _read_json(root / "body_variants.json")
     template_id = str(layouts_payload.get("template_id") or root.name)
     rows = layouts_payload.get("layouts")
@@ -181,6 +191,12 @@ def load_template(template_dir: str | Path) -> SemanticTemplate:
 
 def resolve_layout(template: SemanticTemplate, slide: dict[str, Any]) -> dict[str, Any]:
     if (isinstance(slide.get("composition"), dict) or "body_svg" in slide) and not slide.get("layout_id"):
+        if isinstance(slide.get("composition"), dict) and slide["composition"].get("kind") == "open_body":
+            choices = [row for row in template.layouts.values()
+                       if row.get("role") == "content" and row.get("body_canvas")]
+            if len(choices) != 1:
+                raise SemanticTemplateError("open_body needs one content layout with body_canvas or an explicit layout_id")
+            return choices[0]
         if "scientific_composition" not in template.layouts:
             raise SemanticTemplateError("selected template has no scientific composition body")
         return template.layouts["scientific_composition"]
@@ -447,6 +463,13 @@ def _copy_static_template_assets(template_dir: Path, assets_dir: Path) -> None:
 
 def _validate_capacity(slot: dict[str, Any], value: Any) -> list[str]:
     lines = _payload_lines(value)
+    if slot.get("stacked_glyphs"):
+        lines = list("".join(lines))
+    if "measured_width_px" in slot:
+        for line in lines:
+            width = estimate_text_width_px(line, slot["measured_font_px"])
+            if width > slot["measured_width_px"] + 0.5:
+                raise SlotCapacityError(f"slot {slot['slot_id']!r} exceeds the measured frame width")
     max_lines = int(slot.get("max_lines") or 1)
     max_chars = int(slot.get("max_chars_per_line") or 20)
     max_codepoints = slot.get("max_codepoints")
@@ -505,6 +528,23 @@ def render_slide(
         if not payload.get("CHAPTER_IMAGE"):
             chapter_rect = next(node for node in root.iter() if node.get("id") == "header-chapter")
             chapter_rect.attrib.pop("fill-opacity", None)
+
+    nav = layout.get("navigation")
+    if nav and "positions" in nav:
+        active = slide.get("active_nav", nav["default"])
+        if active not in nav["positions"] or (slide.get("active_nav") and not payload.get(active)):
+            raise SemanticTemplateError(f"active_nav {active!r} needs a populated navigation slot")
+        for node in list(root.iter()):
+            if node.get("data-nav-highlight"):
+                if payload.get(active):
+                    node.set("y", str(nav["positions"][active]))
+                else:
+                    _remove_node(root, node)
+            key = node.get("data-nav-icon") or node.get("data-slot")
+            if key in nav["positions"]:
+                node.set("fill", nav["active_color"] if key == active else nav["inactive_color"])
+    elif "active_nav" in slide:
+        raise SemanticTemplateError("layout has no measured navigation highlight")
 
     # Decorations linked to optional slots remain separate from the editable
     # text and image objects. Omit them when their corresponding slot is empty.
@@ -568,10 +608,14 @@ def render_slide(
     if layout.get("layout_id") == "cover_blue_band":
         _center_cover_band_title(root, nodes, rendered_slots)
 
+    composition = slide.get("composition")
+    is_open = isinstance(composition, dict) and composition.get("kind") == "open_body"
+    if layout.get("body_renderer") == "open_body" and not is_open:
+        raise SemanticTemplateError("this layout requires an open_body composition")
     if "body_svg" in slide:
         root.append(_render_free_body(plan_dir / slide["body_svg"], root, assets_dir))
-    elif layout.get("layout_id") == "scientific_composition":
-        if not isinstance(slide.get("composition"), dict):
+    elif is_open or layout.get("layout_id") == "scientific_composition":
+        if not isinstance(composition, dict):
             raise SemanticTemplateError("scientific_composition requires a scientific body payload")
         def resolve_body_image(raw: str) -> str:
             source = Path(raw)
@@ -581,15 +625,29 @@ def render_slide(
                 raise SemanticTemplateError(f"scientific figure is missing: {source}")
             return _copy_image(source, assets_dir)
         try:
-            palette = palette_replacements or {}
-            body = render_composition(
-                slide["composition"], image_resolver=resolve_body_image,
-                colors={"primary": palette.get("#102F4A", "#102F4A"),
-                        "accent": palette.get("#2F759B", "#2F759B")},
-            )
+            if is_open:
+                if (layout.get("role") != "content" or slide.get("role", "content") != "content"
+                        or not isinstance(layout.get("body_canvas"), dict)):
+                    raise SemanticTemplateError("open_body is only supported on content layouts with body_canvas")
+                check_local_layers(composition, plan_dir)
+                root.extend(render_open_body(composition, layout["body_canvas"], resolve_body_image))
+            else:
+                palette = palette_replacements or {}
+                body = render_composition(
+                    composition, image_resolver=resolve_body_image,
+                    colors={"primary": palette.get("#102F4A", "#102F4A"),
+                            "accent": palette.get("#2F759B", "#2F759B"),
+                            "header_surface": palette.get("#EEF5F9", "#EEF5F9")},
+                )
+                table = next((child for child in body if child.get("data-pptx-table") == "true"), None)
+                if table is not None:
+                    body.remove(table)
+                if len(body):
+                    root.append(body)
+                if table is not None:
+                    root.append(table)
         except (KeyError, TypeError, ValueError) as exc:
             raise SemanticTemplateError(f"scientific body: {exc}") from exc
-        root.append(body)
 
     xml = ET.tostring(root, encoding="unicode")
     if re.search(r"\{\{[^{}]+\}\}", xml):
@@ -608,13 +666,26 @@ def render_deck(
 ) -> dict[str, Any]:
     template = load_template(template_dir)
     plan = _read_json(deck_plan_path)
-    authoring_issues = validate_academic_authoring(plan)
+    brief = plan.get("academic_brief") or plan.get("decisions") or {}
+    authoring_issues = validate_academic_authoring(plan, template_id=template.template_id)
+    try:
+        story = review_project(plan, deck_plan_path.parent, expected_scheme="direct_editable")
+    except (ValueError, RuntimeError, TypeError, AttributeError) as exc:
+        raise SemanticTemplateError(f"story review: {exc}") from exc
+    if story:
+        authoring_issues.extend(story["issues"])
+        if brief.get("template_id") and brief["template_id"] != template.template_id:
+            raise SemanticTemplateError("template differs from confirmed story brief")
     if any(item["severity"] == "error" for item in authoring_issues):
         raise SemanticTemplateError("; ".join(f"{i['code']}: {i['message']}" for i in authoring_issues[:8]))
+    lock_path = deck_plan_path.with_name("deck_execution_lock.json")
+    if plan.get("authoring_contract") == CONTRACT and lock_path.is_file():
+        lock_report = validate_deck_execution_lock(plan, _read_json(lock_path), repo_root=Path(__file__).resolve().parents[1])
+        if lock_report["status"] == "fail":
+            raise SemanticTemplateError("; ".join(f"{i['code']}: {i['message']}" for i in lock_report["issues"][:8]))
     replacements: dict[str, str] = {}
     theme_selection = None
     if template.template_id in ACADEMIC_TEMPLATE_IDS:
-        brief = plan.get("academic_brief") if isinstance(plan.get("academic_brief"), dict) else {}
         theme_id = plan.get("theme_palette") or brief.get("theme_palette")
         if plan.get("theme_palette") and brief.get("theme_palette") and plan["theme_palette"] != brief["theme_palette"]:
             raise SemanticTemplateError("theme_palette conflicts with academic_brief.theme_palette")
@@ -635,6 +706,8 @@ def render_deck(
     except ClarificationError as exc:
         raise SemanticTemplateError(str(exc)) from exc
     for slide in slides:
+        if isinstance(slide.get("composition"), dict) and slide["composition"].get("kind") == "open_body" and body_layout_mode == "template_layouts":
+            raise SemanticTemplateError("open_body conflicts with the confirmed template_layouts choice")
         if "body_svg" not in slide:
             continue
         if str(slide.get("role", "content")).lower() in FUNCTIONAL_ROLES:
@@ -720,6 +793,7 @@ def render_deck(
                       if isinstance(row, dict) and row.get("id")} if isinstance(plan.get("source_map"), list) else {}
         seen_footer_sources: set[tuple[str, str]] = set()
         seen_footer_labels: set[str] = set()
+        body_pages: dict[tuple, list[int]] = {}
         for index, slide in enumerate(slides, start=1):
             page_label = str(slide.get("page") or f"P{index:02d}")
             layout_id_for_err: str | None = str(slide.get("layout_id") or "") or None
@@ -816,6 +890,23 @@ def render_deck(
                 if "body_svg" in slide:
                     assignment["composition_kind"] = "free_body"
                     assignment["body_svg"] = slide["body_svg"]
+                elif isinstance(slide.get("composition"), dict) and slide["composition"].get("kind") == "open_body":
+                    assignment["composition_kind"] = "open_body"
+                    assignment["body_element_ids"] = [item["id"] for item in slide["composition"]["elements"]]
+                    layers = [{k: item[k] for k in ("id", "layer_stack", "source_id", "path", "box")}
+                              for item in slide["composition"]["elements"] if "layer_stack" in item]
+                    if layers:
+                        assignment["layers"] = layers
+                    if plan.get("scenario_profile") == "creative_competition":
+                        signature = body_geometry(slide["composition"]["elements"])
+                        pages = body_pages.setdefault(signature, [])
+                        pages.append(index)
+                        if len(pages) == 3:
+                            authoring_issues.append({
+                                "severity": "warning", "code": "COMPETITION-REPEATED-LAYOUT",
+                                "path": f"slides[{index-1}].composition",
+                                "message": f"Pages {pages} reuse the same foreground layout. Review the visual sequence.",
+                            })
                 elif layout["layout_id"] == "scientific_composition":
                     composition = slide["composition"]
                     kind, placement = resolve_composition(composition)

@@ -364,6 +364,44 @@ class PptxTemplateDistillTests(unittest.TestCase):
         self.assertIn("containers", geometry["pages"][1])
         self.assertEqual(template["template_id"], "fixture_distilled")
 
+    def test_reusable_shells_are_clean_and_renderable_separately_from_evidence(self):
+        from scripts.pptx_template_distill import build_from_reference_workspace
+        from scripts.semantic_template_renderer import load_template, render_deck, SemanticTemplateError
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = make_reference_workspace(root)
+            proof = root / "fixture_distilled"
+            result = build_from_reference_workspace(
+                source_workspace=source, template_dir=proof, template_id=proof.name,
+                source_pptx=root / "source.pptx")
+            self.assertEqual(result["reusable"]["status"], "review")
+            candidate = Path(result["reusable"]["template_dir"])
+            with self.assertRaisesRegex(SemanticTemplateError, "source material"):
+                load_template(proof)
+            self.assertTrue(candidate.is_relative_to(source))
+            self.assertTrue((candidate / "slot_contracts.json").is_file())
+            self.assertIn("Key finding", (proof / "04_content.svg").read_text(encoding="utf-8"))
+            for svg in candidate.glob("*.svg"):
+                xml = svg.read_text(encoding="utf-8")
+                for fragment in ("A Study Title", "Key finding", "Body evidence", "figure.png", "Thank You"):
+                    self.assertNotIn(fragment, xml)
+            layouts = json.loads((candidate / "layouts.json").read_text(encoding="utf-8"))
+            content = layouts["layouts"][1]
+            self.assertEqual([s["slot_id"] for s in content["slots"]], ["PAGE_TITLE"])
+            self.assertGreater(content["body_canvas"]["y"], 80)
+            self.assertGreater(content["body_canvas"]["width"], 1000)
+            output = root / "output"
+            report = render_deck(candidate, candidate / "sample_plan.json", output)
+            self.assertEqual(report["slide_count"], 3)
+            self.assertIn('id="body-claim"', (output / "02_content.svg").read_text(encoding="utf-8"))
+            sample = json.loads((candidate / "sample_plan.json").read_text(encoding="utf-8"))
+            cover, content, ending = sample["slides"]
+            sample.update(scenario_profile="creative_competition", slides=[cover, content, content, content, ending])
+            write_json(root / "repeat.json", sample)
+            report = render_deck(candidate, root / "repeat.json", output, dry_run=True)
+            self.assertEqual(report["authoring_warnings"][0]["code"], "COMPETITION-REPEATED-LAYOUT")
+
     def test_sanitizes_template_id_for_paths_and_frontmatter(self):
         from scripts.pptx_template_distill import sanitize_template_id
 

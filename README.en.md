@@ -154,7 +154,7 @@ Agree on the path, template, color, theme imagery and recording needs before pro
 | :---: | :---: | :---: |
 | [![NSFC green](assets/readme/previews/reference-nsfc-green.webp)](templates/image_references/nsfc_green.png) | [![NSFC purple](assets/readme/previews/reference-nsfc-purple.webp)](templates/image_references/nsfc_purple.png) | [![Blue research program](assets/readme/previews/reference-zdyf-blue.webp)](templates/image_references/rdp_blue_technology.png) |
 
-[Browse all 13 image styles](https://easyslides.scansci.com/?library=image#catalog)
+[Browse all 14 image styles](https://easyslides.scansci.com/?library=image#catalog)
 
 </details>
 

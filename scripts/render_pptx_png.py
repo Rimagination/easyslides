@@ -413,6 +413,38 @@ def render_pptx_to_png(
     pptx_path: str | Path,
     output_dir: str | Path,
     *,
+    slides: list[int] | str | None = None,
+    contact_sheet: str | Path | None = None,
+    contact_cols: int = 4,
+    **options,
+) -> dict[str, Any]:
+    """Only attest to the pages produced by this invocation."""
+    selected = _parse_slides_spec(slides)
+    if not selected:
+        return _render_pages(pptx_path, output_dir, contact_sheet=contact_sheet, contact_cols=contact_cols, **options)
+    output = Path(output_dir).resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output) as tmp:
+        stage = Path(tmp)
+        report = _render_pages(pptx_path, stage, slides=selected, **options)
+        pages = [stage / f"slide_{i:03d}.png" for i in selected]
+        if not all(p.is_file() and p.stat().st_size for p in pages):
+            raise RuntimeError("renderer did not produce every requested page")
+        files = [output / p.name for p in pages]
+        for page, dest in zip(pages, files):
+            page.replace(dest)
+    report.update(output_dir=str(output), files=[p.name for p in files], slide_count=len(files),
+                  render_identities=[fingerprint(p) for p in files])
+    if contact_sheet:
+        report["contact_sheet"] = str(_build_contact_sheet(files, Path(contact_sheet).resolve(), cols=contact_cols))
+    _write_json(output / "render_receipt.json", report)
+    return report
+
+
+def _render_pages(
+    pptx_path: str | Path,
+    output_dir: str | Path,
+    *,
     dpi: int = 144,
     runner: Runner = subprocess.run,
     soffice_executable: str | None = None,

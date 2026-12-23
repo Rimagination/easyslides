@@ -9,6 +9,7 @@ required gates so SVG generation can re-read facts instead of relying on memory.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -112,7 +113,7 @@ def build_deck_execution_lock(
             "body_variant": _body_variant_lock(body_item),
         }
 
-    return {
+    lock = {
         "schema_version": SCHEMA_VERSION,
         "source_schema_version": str(plan.get("schema_version") or ""),
         "scenario_profile": str(plan.get("scenario_profile") or ""),
@@ -122,6 +123,17 @@ def build_deck_execution_lock(
         "body_variant_status": body_variant_report.get("status", "skipped"),
         "pages": pages,
     }
+    if plan.get("authoring_contract") == "academic_native.v1":
+        encoded_plan = json.dumps(plan, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        lock["native_plan_sha256"] = hashlib.sha256(encoded_plan).hexdigest()
+    brief = plan.get("academic_brief") or plan.get("decisions") or {}
+    if brief.get("story_direction") or brief.get("creative_direction") or "content_units" in plan:
+        story = [brief, [{key: slide.get(key) for key in ("page","action_title","claim","page_brief","depends_on","evidence_sources")}
+                         for slide in slides if isinstance(slide,dict)]]
+        if "content_units" in plan:
+            story.extend([plan["content_units"], [s.get("unit_ids") for s in slides if isinstance(s, dict)]])
+        lock["story_sha256"] = hashlib.sha256(json.dumps(story,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+    return lock
 
 
 def _issue(code: str, message: str, path: str) -> dict[str, str]:
@@ -154,6 +166,12 @@ def validate_deck_execution_lock(
         )
 
     expected = build_deck_execution_lock(plan, repo_root=repo_root)
+    if lock.get("story_sha256") != expected.get("story_sha256"):
+        issues.append(_issue("EXEC-LOCK-STORY", "The confirmed brief or argument changed", "story_sha256"))
+    if lock.get("template_id", "") != expected["template_id"]:
+        issues.append(_issue("EXEC-LOCK-TEMPLATE", "The selected template changed since the execution lock was written", "template_id"))
+    if "native_plan_sha256" in lock and lock["native_plan_sha256"] != expected.get("native_plan_sha256"):
+        issues.append(_issue("EXEC-LOCK-NATIVE-PLAN", "The native deck plan changed; reconcile and update the execution lock", "native_plan_sha256"))
     if lock.get("slide_count") != expected["slide_count"]:
         issues.append(
             _issue(

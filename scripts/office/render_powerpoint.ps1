@@ -42,7 +42,7 @@ try {
         # WithWindow=msoFalse and the deck contains embedded media. Retry with
         # a real (minimized) presentation window before treating the PPTX as
         # corrupt. Pure-vector decks continue to use the headless path.
-        try { $powerpoint.Quit() } catch { }
+        try { if ($powerpoint.Presentations.Count -eq 0 -and $powerpoint.Windows.Count -eq 0) { $powerpoint.Quit() } } catch { }
         $powerpoint = New-Object -ComObject PowerPoint.Application
         $powerpoint.Visible = [int32]-1
         $presentation = $powerpoint.Presentations.Open(
@@ -95,6 +95,6 @@ finally {
         try { $presentation.Close() } catch { }
     }
     if ($null -ne $powerpoint) {
-        try { $powerpoint.Quit() } catch { }
+        try { if ($powerpoint.Presentations.Count -eq 0 -and $powerpoint.Windows.Count -eq 0) { $powerpoint.Quit() } } catch { }
     }
 }

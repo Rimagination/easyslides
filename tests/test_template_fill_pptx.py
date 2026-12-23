@@ -3,11 +3,13 @@ import unittest
 import zipfile
 from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE
+from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.util import Inches
 
 
@@ -273,6 +275,64 @@ class TemplateFillPptxTests(unittest.TestCase):
                 for slide in filled.slides
             ]
             self.assertEqual(ordered_titles, ["First output", "Second output", "Third output"])
+
+    def test_reused_slides_keep_independent_notes_and_share_the_notes_master(self):
+        from scripts.template_fill_pptx import analyze_pptx, apply_plan, scaffold_plan
+
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "template.pptx"
+            output = Path(tmp) / "filled.pptx"
+            prs = Presentation()
+            for number in (1, 2, 3):
+                slide = prs.slides.add_slide(prs.slide_layouts[5])
+                slide.shapes.title.text = f"Source {number}"
+                if number == 2:
+                    slide.notes_slide.notes_text_frame.text = "Original notes"
+            prs.save(source)
+
+            plan = scaffold_plan(analyze_pptx(source), slides="3,2,2")
+            apply_plan(plan, output)
+            with zipfile.ZipFile(output) as package:
+                names = package.namelist()
+                self.assertEqual(len(names), len(set(names)))
+
+            filled = Presentation(output)
+            first, second, third = filled.slides
+            self.assertFalse(first.has_notes_slide)
+            for slide in (second, third):
+                self.assertTrue(slide.has_notes_slide)
+                notes = slide.notes_slide
+                self.assertEqual(notes.notes_text_frame.text, "Original notes")
+                self.assertIs(notes.part.part_related_by(RT.SLIDE), slide.part)
+            self.assertIs(
+                second.notes_slide.part.part_related_by(RT.NOTES_MASTER),
+                third.notes_slide.part.part_related_by(RT.NOTES_MASTER),
+            )
+            second.notes_slide.notes_text_frame.text = "Edited notes"
+            filled.save(output)
+            reopened = Presentation(output)
+            self.assertEqual(reopened.slides[1].notes_slide.notes_text_frame.text, "Edited notes")
+            self.assertEqual(reopened.slides[2].notes_slide.notes_text_frame.text, "Original notes")
+
+    def test_duplicate_parts_after_save_do_not_replace_existing_output(self):
+        from scripts.template_fill_pptx import analyze_pptx, apply_plan, scaffold_plan
+
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "template.pptx"
+            output = Path(tmp) / "filled.pptx"
+            make_template_pptx(source)
+            plan = scaffold_plan(analyze_pptx(source))
+            output.write_bytes(b"previous export")
+
+            def duplicate_slide(path):
+                with zipfile.ZipFile(path, "a") as package:
+                    with self.assertWarnsRegex(UserWarning, "Duplicate name"):
+                        package.writestr("ppt/slides/slide1.xml", b"duplicate")
+
+            with patch("pptx.presentation.Presentation.save", side_effect=duplicate_slide):
+                with self.assertRaisesRegex(ValueError, "Duplicate.*ppt/slides/slide1.xml"):
+                    apply_plan(plan, output)
+            self.assertEqual(output.read_bytes(), b"previous export")
 
     def test_analyze_and_apply_chart_edits_clone_chart_parts_per_output_slide(self):
         from scripts.template_fill_pptx import analyze_pptx, apply_plan

@@ -5,13 +5,14 @@ of template or production scheme. For edits, apply only within the requested
 scope. An approved image deck being reconstructed retains its content, order
 and geometry; narrative redesign requires separate user authorization.
 
-For new native work without a user template, apply the official
-`academic_general` default and read
-[the default academic method](default-academic-template.md). Ask production first,
-then color and template-versus-generated theme-image choice; inspect discipline,
-presenter, presenter school and date. Keep
-source-located facts and explicit omissions and ask only missing/conflicting
-facts. The default supplies visual style, not evidence or a claimed affiliation.
+For new work, ask production first, then offer scene-aware `visual_style`
+recommendations and alternatives unless the choice is explicit. Recommend
+`academic_general` for ordinary academic reports. If it is selected, read
+[the default academic method](default-academic-template.md), ask color and
+template-versus-generated theme-image choice, and inspect discipline, presenter,
+presenter school and date. Keep source-located facts and explicit omissions and
+ask only missing/conflicting facts. A template supplies visual style, not
+evidence or a claimed affiliation. Older saved requests retain their choices.
 
 ## Academic intake: adaptive, evidence-aware
 

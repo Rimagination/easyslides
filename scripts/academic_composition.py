@@ -13,12 +13,15 @@ from typing import Callable, Any
 from xml.etree import ElementTree as ET
 
 try:
-    from scripts.layout_metrics import estimate_text_width_px
+    from scripts.body_variant_adapter import _plan_template_id as deck_template_id
+    from scripts.layout_metrics import EMU_PER_PX, estimate_text_width_px
 except ModuleNotFoundError:
-    from layout_metrics import estimate_text_width_px
+    from body_variant_adapter import _plan_template_id as deck_template_id
+    from layout_metrics import EMU_PER_PX, estimate_text_width_px
 
 
 CONTRACT = 'academic_native.v1'
+ACADEMIC_GENERAL_IDS = {'academic_general', 'academic_paper', 'academic_paper_report'}
 NS = 'http://www.w3.org/2000/svg'
 KINDS = {
     'figure_analysis', 'figure_comparison', 'method_diagram', 'evidence_matrix',
@@ -112,8 +115,11 @@ def _wrap(value: str, width: float, size: float) -> list[str]:
     return result
 
 
-def _text(parent, x, y, w, h, value, *, role='body', bold=False, color='#17251F', align='left', valign='top'):
-    size = {'body': 24, 'body_heading': 24, 'secondary': 64 / 3, 'caption': 56 / 3, 'display': 40, 'formula': 32}[role]
+TEXT_SIZES = {'body': 24, 'body_heading': 24, 'secondary': 64 / 3, 'caption': 56 / 3, 'display': 40, 'formula': 32}
+
+
+def _text(parent, x, y, w, h, value, *, role='body', bold=False, color='#17251F', align='left', valign='top', size_px=None):
+    size = TEXT_SIZES[role] if size_px is None else size_px
     lines = _wrap(value, w, size)
     step = size * 1.3
     needed_h = len(lines) * step
@@ -387,19 +393,65 @@ def _method(parent, composition, color):
     _text(parent, 64, 632, 1152, 30, composition.get('caption', ''), role='caption', align='center')
 
 
-def _table(parent, x, y, width, height, headers, rows, color):
+def _table_grid(width, height, data, pad_x, pad_y):
+    """Preserve an equal grid when it fits. Otherwise measure candidate grids."""
+    count = len(data[0])
+    minimum = 2*pad_x + 30
+    if width < minimum*count:
+        raise ValueError("table is too narrow for its columns")
+    even = [width/count]*count
+    natural = [max(estimate_text_width_px(str(v), 24) for v in col) + 2*pad_x + 6
+               for col in zip(*data)]
+    weighted = [minimum + (width-count*minimum)*v/sum(natural) for v in natural]
+    total = min(height, 84*len(data))
+    candidates = []
+    for ratio in (0, .5, 1):
+        widths = [(1-ratio)*a+ratio*b for a,b in zip(even,weighted)]
+        heights = []
+        for row in data:
+            wrapped = [_wrap(str(v), w-2*pad_x, 24) for v,w in zip(row,widths)]
+            if any(estimate_text_width_px(line, 24) > w-2*pad_x for lines,w in zip(wrapped,widths) for line in lines):
+                break
+            heights.append(max(map(len,wrapped))*31.2+2*pad_y)
+        if len(heights) != len(data):
+            continue
+        if not ratio and max(heights) <= total/len(data)+.01:
+            return widths, [total/len(data)]*len(data)
+        if sum(heights) <= height+.01:
+            extra = max(0,total-sum(heights))/len(data)
+            candidates.append((sum(heights),ratio,widths,[h+extra for h in heights]))
+    if not candidates:
+        raise ValueError("table text does not fit the available area, widen it or split rows")
+    return min(candidates)[2:]
+
+
+def _table(parent, x, y, width, height, headers, rows, color, stripe):
     if not headers or not rows or len(rows) > 6 or len(headers) > 5:
         raise ValueError('Comparison table needs 1–6 actual rows and at most 5 columns')
+    if any(len(row) != len(headers) for row in rows):
+        raise ValueError('Comparison table row width must match headers')
+    number = re.compile(r'[+−-]?\d+(?:,\d{3})*(?:\.\d+)?[%％]?')
+    numeric_columns = {c for c, values in enumerate(zip(*rows)) if all(number.fullmatch(str(v).strip()) for v in values)}
+    pad_x, pad_y = 16, 5
+    widths, heights = _table_grid(width, height, [headers, *rows], pad_x, pad_y)
+    table_height = sum(heights)
+    y += (height-table_height)/3
     table = _node(parent, 'g', data_pptx_table='true', data_pptx_table_x=x, data_pptx_table_y=y,
-                  data_pptx_table_w=width, data_pptx_table_h=height)
-    rh, cw = height/(len(rows)+1), width/len(headers)
+                  data_pptx_table_w=width, data_pptx_table_h=table_height)
+    table.set('data-pptx-table-col-widths', ' '.join(map(str, widths)))
+    table.set('data-pptx-table-row-heights', ' '.join(map(str, heights)))
     for r, values in enumerate([headers, *rows]):
-        if len(values) != len(headers):
-            raise ValueError('Comparison table row width must match headers')
+        top, rh = y+sum(heights[:r]), heights[r]
+        fill = color if r == 0 else stripe if r % 2 else '#FFFFFF'
         for c, value in enumerate(values):
-            cell = _node(table, 'g', data_pptx_table_cell='true', data_pptx_table_row=r+1, data_pptx_table_col=c+1)
-            _node(cell, 'rect', x=x+c*cw, y=y+r*rh, width=cw, height=rh, fill='#FFFFFF', stroke='#D3E4DA', stroke_width='.5')
-            _text(cell, x+c*cw+10, y+r*rh+6, cw-20, rh-12, str(value), bold=r==0, color=color if r==0 else '#17251F')
+            left, cw = x+sum(widths[:c]), widths[c]
+            cell = _node(table, 'g', data_pptx_table_cell='true', data_pptx_table_row=r+1, data_pptx_table_col=c+1,
+                         data_pptx_table_valign='middle', data_pptx_cell_marL=pad_x*EMU_PER_PX,
+                         data_pptx_cell_marR=pad_x*EMU_PER_PX, data_pptx_cell_marT=pad_y*EMU_PER_PX,
+                         data_pptx_cell_marB=pad_y*EMU_PER_PX)
+            _node(cell, 'rect', x=left, y=top, width=cw, height=rh, fill=fill, stroke='none')
+            _text(cell, left+pad_x, top+pad_y, cw-2*pad_x, rh-2*pad_y, str(value), bold=r==0 or c==0,
+                  color='#FFFFFF' if r==0 else '#17251F', align='right' if c in numeric_columns else 'left', valign='middle')
 
 
 def _comparison_rows(parent, series, x, width, top, height, color, accent, *, rank=False):
@@ -616,7 +668,8 @@ def render_composition(composition: dict, *, image_resolver: Callable[[str], str
                 _figure(parent, (x, 204, w, 150), fig, image_resolver)
                 _text(parent, x, 364, w, 70, fig['caption'], role='caption', align='center')
             table_y = 442
-        _table(parent, 64, table_y, 1152, 654-table_y, composition['headers'], composition['rows'], color)
+        _table(parent, 64, table_y, 1152, 654-table_y, composition['headers'], composition['rows'],
+               color, colors.get('header_surface', '#EEF5F9'))
     return parent
 
 
@@ -628,12 +681,35 @@ def _copy_text(value: Any) -> list[str]:
     return []
 
 
-def validate_academic_authoring(plan: dict) -> list[dict]:
+def _same_template(left: str, right: str) -> bool:
+    return left == right or {left, right} <= ACADEMIC_GENERAL_IDS
+
+
+def body_geometry(elements: list[dict]) -> tuple:
+    """Ignore renaming, recoloring and minor shifts when comparing layouts."""
+    frames = []
+    for el in elements:
+        if el.get('kind') not in ('text', 'image', 'table'):
+            continue
+        box = el.get('box')
+        if not isinstance(box, list) or len(box) != 4:
+            raise ValueError('Body geometry requires [x, y, width, height]')
+        frames.append((el['kind'], *(round(float(v), 1) for v in box)))
+    return tuple(sorted(frames))
+
+
+def validate_academic_authoring(plan: dict, *, template_id: str | None = None) -> list[dict]:
     if plan.get('authoring_contract') != CONTRACT:
         return []  # existing edits and other production schemes keep their contract
     issues = []
     def fail(code, message, path, severity='error'):
         issues.append(dict(code=code, severity=severity, message=message, path=path))
+    planned_template = deck_template_id(plan)
+    if template_id and planned_template and not _same_template(template_id, planned_template):
+        fail('NATIVE-TEMPLATE-BINDING', f'The deck plan binds {planned_template!r} but the renderer received {template_id!r}', 'template_id')
+        return issues
+    selected_template = template_id or planned_template
+    uses_general_body = selected_template is None or selected_template in ACADEMIC_GENERAL_IDS
     source_map = plan.get('source_map', [])
     source_ids = {str(x.get('id')) for x in source_map if isinstance(x, dict)} if isinstance(source_map, list) else set(source_map)
     academic_brief = plan.get('academic_brief') or {}
@@ -645,8 +721,19 @@ def validate_academic_authoring(plan: dict) -> list[dict]:
     first_braced_slide = None
     first_figure_slide = {}
     for i, slide in enumerate(plan.get('slides', [])):
-        if not isinstance(slide, dict) or slide.get('role') in FUNCTIONAL_ROLES: continue
+        if not isinstance(slide, dict):
+            continue
         loc = f'slides[{i}]'
+        prefix, sep, layout = str(slide.get('layout_id') or '').rpartition('/')
+        slide_template = slide.get('template_id')
+        if selected_template and (
+            (sep and not _same_template(prefix, selected_template))
+            or (isinstance(slide_template, str) and slide_template and not _same_template(slide_template, selected_template))
+        ):
+            fail('NATIVE-TEMPLATE-BINDING', f'Use layouts registered to the selected template {selected_template!r}', f'{loc}.layout_id')
+        if slide.get('role') in FUNCTIONAL_ROLES:
+            recent.clear()
+            continue
         brief = slide.get('page_brief') or {}
         if not isinstance(brief, dict): brief = {}
         for key in ('question','information_gain','visual_rationale'):
@@ -671,18 +758,29 @@ def validate_academic_authoring(plan: dict) -> list[dict]:
             recent.clear()
             continue
         if not isinstance(composition, dict):
-            if not payload.get('FIGURE') and not str(slide.get('layout_id','')).endswith('result_table'):
+            if layout == 'scientific_composition':
+                fail('NATIVE-COMPOSITION', 'The scientific body layout requires a composition payload', f'{loc}.composition')
+            elif uses_general_body and not payload.get('FIGURE') and layout != 'result_table':
                 fail('NATIVE-SCIENTIFIC-VISUAL', 'Provide scientific evidence, a model/analysis diagram or a visual comparison; prose/arrow lists do not suffice', loc)
             continue
-        if str(slide.get('layout_id', 'scientific_composition')).split('/')[-1] != 'scientific_composition':
+        is_open = composition.get('kind') == 'open_body'
+        if layout and layout != 'scientific_composition' and not is_open:
             fail('NATIVE-COMPOSITION-ROUTE', 'Scientific composition must use its registered renderer, not a legacy text layout', f'{loc}.layout_id')
         try:
-            kind, placement = resolve_composition(composition)
+            if is_open:
+                elements = composition.get('elements')
+                if not isinstance(elements, list) or not all(isinstance(el, dict) for el in elements):
+                    raise ValueError('open_body requires an elements list')
+                if not any(el.get('kind') in ('table', 'image', 'polygon', 'ellipse') for el in elements):
+                    fail('NATIVE-SCIENTIFIC-VISUAL', 'Include evidence or a visual explanation in the open body', loc)
+                kind, placement = 'open_body', body_geometry(elements)
+            else:
+                kind, placement = resolve_composition(composition)
         except (KeyError, TypeError, ValueError) as exc:
             fail('NATIVE-COMPOSITION', str(exc), f'{loc}.composition')
             recent.clear()
             continue
-        if kind == 'figure_analysis' and composition.get('fact_layout') == 'braced':
+        if uses_general_body and kind == 'figure_analysis' and composition.get('fact_layout') == 'braced':
             if first_braced_slide is not None:
                 fail('NATIVE-BRACE-REPETITION', f'Use the braced composition on at most one page per deck; first used at slides[{first_braced_slide}]', f'{loc}.composition.fact_layout')
             else:
@@ -697,6 +795,8 @@ def validate_academic_authoring(plan: dict) -> list[dict]:
             fail('NATIVE-VISUAL-SOURCE', 'figures must be a list of scientific image records', loc)
             figures = []
         figures = figures + ([composition['figure']] if composition.get('figure') else [])
+        if is_open:
+            figures += [el for el in elements if el.get('kind') == 'image']
         for j, fig in enumerate(figures):
             if not isinstance(fig, dict) or not fig.get('path') or not fig.get('caption') or fig.get('source_id') not in source_ids or fig.get('source_id') not in refs:
                 fail('NATIVE-VISUAL-SOURCE', 'Scientific image requires a file, substantive caption and a source cited on this page', f'{loc}.composition.figures[{j}]')

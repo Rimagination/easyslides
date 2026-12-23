@@ -26,8 +26,8 @@ The `layouts/` directory exposes the current formal template library. The
 canonical project policy is [template_policy.json](./template_policy.json):
 only `academic_general`, `academic_classic`, `academic_scqa`, `defense_leftnav`, `defense_topnav`,
 `literature_minimal`, `nsfc_defense`, and `thu_speech` are official and may be
-selected by default. After a native editable choice, `academic_general`
-is the default unless the user specifies another template.
+selected by default. For new native work, recommend the scene-matched style
+and let the user choose; `academic_general` is the ordinary academic default.
 
 The broader brand, government, enterprise, domain-specific, and special-style PPT Master packs
 were moved out of the active library for review because EasySlides is focused

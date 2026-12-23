@@ -64,7 +64,7 @@ def test_theme_question_is_scoped_to_the_selected_template_and_accepts_custom_he
         "production_scheme": "direct_editable", "presentation_mode": "standard",
         "audience": "mixed", "evidence_scope": "selected", "story_policy": "paper_order",
         "presentation_identity": "已检查材料；学校、汇报人和日期由用户明确省略；学科理学。",
-        "theme_image_source": "template_assets"
+        "theme_image_source": "template_assets", "body_layout_mode": "template_layouts"
     })
     assert confirmed["status"] == "confirmed"
     confirmed["decisions"].pop("theme_palette")

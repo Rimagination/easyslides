@@ -41,7 +41,8 @@ class BuildPluginBundleTests(unittest.TestCase):
             self.assertEqual(manifest["layouts"], sorted(policy["official_template_ids"]))
             image_library = output / "templates/image_references"
             catalog = json.loads((image_library / "registry.json").read_text(encoding="utf-8"))
-            self.assertEqual(len(catalog["templates"]), 13)
+            self.assertEqual(len(catalog["templates"]), 14)
+            self.assertIn("competition_deep_blue", {item["id"] for item in catalog["templates"]})
             for entry in catalog["templates"]:
                 for key in ("image", "preview"):
                     self.assertTrue((image_library / entry[key]).is_file())

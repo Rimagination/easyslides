@@ -25,8 +25,10 @@ except ModuleNotFoundError:
     from image_generation_contract import generation_sources
 try:
     from scripts.clarification_gate import require_production_decisions
+    from scripts.story_review import review_project
 except ModuleNotFoundError:  # pragma: no cover
     from clarification_gate import require_production_decisions
+    from story_review import review_project
 
 try:
     from scripts import (
@@ -127,6 +129,18 @@ def init_project(project: str | Path, source_images: list[str | Path], *, overwr
     decisions = require_production_decisions({"production_scheme": production_scheme, "reconstruction_mode": reconstruction_mode})
     if production_scheme == "direct_editable":
         raise ValueError("image reconstruction requires an image production scheme")
+    story_identity = None
+    request_path = project_path / "clarification_request.json"
+    if request_path.is_file() and _load_json(request_path).get("story_intake"):
+        plan_path = project_path / "deck_plan.json"
+        plan = _load_json(plan_path)
+        story = review_project(plan, project_path, expected_scheme=production_scheme)
+        brief = plan.get("academic_brief") or plan.get("decisions") or {}
+        if story["status"] != "pass" or brief.get("reconstruction_mode") != reconstruction_mode:
+            raise ValueError(f"story or reconstruction mode conflicts with confirmed choices: {story['issues']}")
+        if production_scheme == "image_full_rebuild" and len(plan["slides"]) != len(source_images):
+            raise ValueError("full-slide reconstruction requires one approved image per planned slide")
+        story_identity = {"plan": fingerprint(plan_path), "brief": fingerprint(request_path)}
     previous_run = project_path / 'image_reconstruction_run.json'
     if analysis_path.exists() and not previous_run.is_file():
         raise ValueError('Existing project run is missing; restore it or use a new project')
@@ -135,6 +149,8 @@ def init_project(project: str | Path, source_images: list[str | Path], *, overwr
         generation_manifest = generation_manifest or prior.get('generation_manifest')
         if prior.get('decisions') != decisions:
             raise ValueError('Initialized production decisions are locked; use a new project for a changed route')
+        if prior.get("story_identity") != story_identity:
+            raise ValueError("Initialized story and plan are locked. Use a new project for a changed brief.")
         locked = prior.get('source_identities', [])
         if locked and (len(locked) != len(source_images) or any(
             not matches(row, image) for row, image in zip(locked, source_images)
@@ -161,6 +177,7 @@ def init_project(project: str | Path, source_images: list[str | Path], *, overwr
     _write_json(analysis_path, inventory)
 
     run_manifest = {
+        **({"story_identity": story_identity} if story_identity else {}),
         "schema_version": RUN_SCHEMA_VERSION,
         "project_kind": "slide_image_reconstruction",
         "decisions": decisions,
@@ -339,6 +356,11 @@ def qa_project(
         required.append({'code':'QA-SOURCE-DUPLICATE', 'severity':'blocking', 'message':'Source page paths must be unique'})
     run_path = project_path / 'image_reconstruction_run.json'
     run = _load_json(run_path) if run_path.is_file() else {}
+    if run.get("story_identity"):
+        for key, name in (("plan", "deck_plan.json"), ("brief", "clarification_request.json")):
+            path = project_path / name
+            if not path.is_file() or not matches(run["story_identity"].get(key, {}), path):
+                required.append({"code": "QA-STORY-CHANGED", "severity": "blocking", "message": f"{name} changed since image reconstruction started"})
     if not run.get('source_identities') or set(run.get('decisions', {})) != {'production_scheme', 'reconstruction_mode'}:
         required.append({'code':'QA-RUN-MISSING', 'severity':'blocking', 'message':'Initialized source/decision record is missing or incomplete; restore the project run or initialize a new project'})
     for key, value in run.get('decisions', {}).items():

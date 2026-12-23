@@ -11,8 +11,13 @@ ROOT = Path(__file__).resolve().parents[1]
 class PluginDistillContractTests(unittest.TestCase):
     def test_choice_options_disclose_relative_cost_and_time(self):
         gate = (ROOT / "workflows/clarification-gate.md").read_text(encoding="utf-8")
-        options = [line for line in gate.splitlines() if line.startswith("> ") and "**" in line]
-        self.assertEqual(len(options), 5)
+        sections = [
+            gate.split("## Mandatory production-scheme choice", 1)[1].split("\n## ", 1)[0],
+            gate.split("## Mandatory reconstruction-mode choice", 1)[1].split("\n## ", 1)[0],
+        ]
+        options = [line for section in sections for line in section.splitlines()
+                   if line.startswith("> ") and "**" in line]
+        self.assertEqual(len(options), 4)
         for option in options:
             self.assertIn("Token 消耗：", option)
             self.assertIn("耗时：", option)
@@ -54,7 +59,8 @@ class PluginDistillContractTests(unittest.TestCase):
                 self.assertIn("Mandatory production-scheme choice", text)
                 self.assertIn("workflows/clarification-gate.md", text)
         workflow = (ROOT / "workflows/clarification-gate.md").read_text(encoding="utf-8")
-        for required in ("直接生成可编辑 PPT", "图片整页重建", "图片局部重建",
+        for required in ("原生可编辑 PPT", "先生图，再转为可编辑 PPT",
+                         "direct_editable", "image_full_rebuild", "image_partial_rebuild",
                          "MUST ask", "wait for the user's answer", "No automatic default",
                          "production_scheme", "imagegen alone", "same task"):
             self.assertIn(required, workflow)

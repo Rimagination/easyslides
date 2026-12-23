@@ -1512,6 +1512,26 @@ def write_contact_sheet(source_workspace: Path, pages: list[dict[str, Any]]) -> 
     (source_workspace / "contact_sheet.html").write_text(html, encoding="utf-8")
 
 
+def numbered_agenda(slots: list[dict[str, Any]]) -> tuple[str, ...]:
+    """Find a short, aligned run of numbered sections without relying on a title."""
+    texts = [s for s in slots if s.get("kind") == "text"]
+    numbers = [s for s in texts if re.fullmatch(r"0?[1-9]", s.get("sample", ""))]
+    if not 3 <= len(numbers) <= 9 or len(texts) > 2 * len(numbers) + 2:
+        return ()
+    labels = []
+    for index, number in enumerate(numbers, 1):
+        box = number["geometry"]
+        if int(number["sample"]) != index or abs(box["x"] - numbers[0]["geometry"]["x"]) > 12:
+            return ()
+        matches = [s for s in texts if s["geometry"]["x"] >= box["x"] + box["width"] * .7
+                   and abs(s["geometry"]["y"] - box["y"]) < box["height"] * .45
+                   and not s["sample"].isdigit()]
+        if len(matches) != 1:
+            return ()
+        labels.append(matches[0]["sample"])
+    return tuple(labels) if len(set(labels)) == len(labels) else ()
+
+
 def build_pages(manifest: dict[str, Any], source_workspace: Path, template_dir: Path) -> list[dict[str, Any]]:
     slides = manifest.get("slides")
     if not isinstance(slides, list) or not slides:
@@ -1575,6 +1595,16 @@ def build_pages(manifest: dict[str, Any], source_workspace: Path, template_dir: 
                 "text_samples": slide.get("textSamples") or [],
             }
         )
+    agendas = defaultdict(list)
+    for page in pages:
+        if page["story_role"] in {"content", "toc"}:
+            labels = numbered_agenda(page["slot_candidates"])
+            if labels:
+                agendas[labels].append(page)
+    for group in agendas.values():
+        if len(group) > 1:
+            for page in group:
+                page.update(story_role="toc", page_type="toc", role_fit=role_fit("toc"), slot_model="toc")
     return pages
 
 
@@ -1583,9 +1613,10 @@ def materialize_canonical_shells(
     source_pages: list[dict[str, Any]],
     source_workspace: Path,
     template_dir: Path,
+    shell_rules: dict | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """Write the evidence-driven public shells; keep the full source roster in metadata."""
-    shells, variants, roster = build_canonical_shell_pack(source_pages)
+    shells, variants, roster = build_canonical_shell_pack(source_pages, shell_rules=shell_rules)
     for shell in shells:
         source_svg_name = str(shell.get("source_svg") or "")
         source_svg = source_workspace / "svg-flat" / source_svg_name
@@ -1650,6 +1681,7 @@ def write_template_sidecars(
     layouts = {
         "schema_version": f"easyslides.{template_id}.layouts.v1",
         "template_id": template_id,
+        "render_intent": "source_review_only",
         "replication_mode": "slot_guided_mirror",
         "global_contract": {
             "replication_mode": "slot_guided_mirror",
@@ -1802,12 +1834,16 @@ def write_geometry_contract(
     for page in pages:
         rects = svg_rectangles(template_dir / page["svg"])
         protected = infer_protected_regions(rects, width, height)
-        protected_right = max((float(region["x"]) + float(region["width"]) for region in protected), default=0.0)
+        protected_right = max((float(region["x"]) + float(region["width"]) for region in protected
+                               if region["id"].startswith("left_nav")), default=0.0)
+        protected_bottom = max((float(region["y"]) + float(region["height"]) for region in protected
+                                if region["id"] == "top_chrome"), default=0.0)
+        content_top = max(96, protected_bottom + 16)
         content_bounds = {
             "x": round(protected_right + 24 if protected_right else 24, 2),
-            "y": 96,
+            "y": content_top,
             "width": round(width - (protected_right + 48 if protected_right else 48), 2),
-            "height": height - 120,
+            "height": height - content_top - 24,
         }
         contract_pages.append(
             {
@@ -1988,6 +2024,7 @@ def build_from_reference_workspace(
     template_id: str,
     source_pptx: Path,
     promote_assets: bool = False,
+    shell_rules: dict | None = None,
 ) -> dict[str, Any]:
     source_workspace = source_workspace.resolve()
     template_dir = template_dir.resolve()
@@ -2042,6 +2079,7 @@ def build_from_reference_workspace(
         source_pages=source_pages,
         source_workspace=source_workspace,
         template_dir=template_dir,
+        shell_rules=shell_rules,
     )
     distilled_spec = build_distilled_spec(
         manifest=manifest,
@@ -2081,6 +2119,14 @@ def build_from_reference_workspace(
     from template_contract_pack import write_contract_pack
 
     written_contracts = write_contract_pack(template_dir)
+    from reusable_shells import compile_reusable
+
+    try:
+        reusable = compile_reusable(template_dir, source_workspace, shell_rules or {})
+    except (ET.ParseError, FileNotFoundError, ValueError) as exc:
+        if shell_rules:
+            raise
+        reusable = {"status": "blocked", "reason": str(exc)}
     promotion_report = build_promotion_report(
         source_workspace=source_workspace,
         template_dir=template_dir,
@@ -2112,6 +2158,7 @@ def build_from_reference_workspace(
         "template_id": template_id,
         "source_workspace": str(source_workspace),
         "template_dir": str(template_dir),
+        "reusable": reusable,
         "slide_count": len(pages),
         "source_slide_count": len(source_pages),
         "canonical_shell_count": len(pages),
@@ -2161,6 +2208,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("pptx_file", help="Source .pptx file")
     parser.add_argument("--template-id", help="Template id. Defaults to the PPTX stem.")
+    parser.add_argument("--shell-rules", type=Path, help="Local JSON decisions by shell role. Defaults to SOURCE_DIR/shell_rules.json if present.")
     parser.add_argument(
         "--source-dir",
         help="Reference workspace. Defaults to templates/reference/template_asset_sources/<template_id>.",
@@ -2202,6 +2250,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     template_id = sanitize_template_id(args.template_id or pptx_path.stem)
+    if not args.template_id and template_id == "pptx_distilled_template":
+        import hashlib
+        template_id += "_" + hashlib.sha256(pptx_path.stem.encode("utf-8")).hexdigest()[:10]
     source_workspace = (
         Path(args.source_dir).expanduser().resolve()
         if args.source_dir
@@ -2213,6 +2264,15 @@ def main(argv: list[str] | None = None) -> int:
         else (LAYOUTS_ROOT / template_id).resolve()
     )
 
+    official = read_json(ROOT / "templates" / "template_policy.json")["official_template_ids"]
+    if template_id in official or template_dir in {(LAYOUTS_ROOT / key).resolve() for key in official}:
+        print("Error: distill requires a new local id outside the official templates.", file=sys.stderr)
+        return 1
+    if template_dir.name != template_id or template_dir == source_workspace / "reusable" / template_id:
+        print("Error: --template-dir must end with the template id and be separate from the reusable draft.", file=sys.stderr)
+        return 1
+    rules_path = args.shell_rules or source_workspace / "shell_rules.json"
+    rules = read_json(rules_path) if args.shell_rules or rules_path.is_file() else {}
     if not args.from_existing_source:
         import_pptx_source(pptx_path, source_workspace)
 
@@ -2222,6 +2282,7 @@ def main(argv: list[str] | None = None) -> int:
         template_id=template_id,
         source_pptx=pptx_path,
         promote_assets=args.promote_assets,
+        shell_rules=rules,
     )
     promotion = result.get("asset_promotion")
     if args.promote_assets and isinstance(promotion, dict) and promotion.get("status") == "blocked":
@@ -2237,6 +2298,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Distilled PPTX template: {template_id}")
         print(f"Source workspace: {source_workspace}")
         print(f"Template directory: {template_dir}")
+        print(f"Reusable draft ({result['reusable']['status']}): "
+              f"{result['reusable'].get('template_dir') or result['reusable'].get('reason')}")
         print(f"Slides mapped: {result['slide_count']}")
     return 0
 

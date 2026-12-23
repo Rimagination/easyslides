@@ -12,6 +12,20 @@ from svg_to_pptx.drawingml_converter import convert_svg_to_slide_shapes  # noqa:
 
 
 class SvgToPptxTextLayoutTests(unittest.TestCase):
+    def test_letter_spacing_reaches_native_runs(self):
+        svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
+<text x="150" y="120" letter-spacing="2px" data-pptx-textbox="true">火星<tspan fill="#ffff00">制氧</tspan></text>
+<text x="150" y="190" letter-spacing="-1">MOXIE</text>
+<text x="150" y="250" letter-spacing="normal">default</text>
+</svg>"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tracking.svg"
+            path.write_text(svg, encoding="utf-8")
+            xml, _, _, _ = convert_svg_to_slide_shapes(path)
+        self.assertEqual(xml.count(' spc="150"'), 2)
+        self.assertIn(' spc="-75"', xml)
+        self.assertEqual(xml.count(' spc="'), 3)
+
     def test_digit_one_keeps_enough_width_for_page_numbers(self):
         font_size = 24
 

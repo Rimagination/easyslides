@@ -72,6 +72,11 @@ def review_status(pptx: Path, render_receipt: Path, review: dict | None, image_i
         issues.append('Actual PPTX rendering receipt is absent or stale')
     rendered = receipt.get('render_identities') or []
     count = int(receipt.get('slide_count', 0))
+    if 'rendered_slides' in receipt:
+        from pptx import Presentation
+        expected_pages = list(range(1, len(Presentation(pptx).slides) + 1))
+        if receipt['rendered_slides'] != expected_pages or count != len(expected_pages):
+            issues.append('Partial previews cannot establish full-deck review')
     if count < 1 or len(rendered) != count or len({item.get('path') for item in rendered}) != count:
         issues.append('Rendering receipt must identify every page exactly once')
     # Never create or silently approve this record from pixel measurements.
@@ -126,7 +131,7 @@ def main(argv=None):
     svg_dir=args.svg_dir or project/'svg_output'
     geometry=validate_native_geometry(args.pptx,svg_dir)
     academic=run_academic_qa_file(plan,repo_root=Path(__file__).resolve().parents[1])
-    text=validate_pptx_text_layout(args.pptx)
+    text=validate_pptx_text_layout(args.pptx,strict=True)
     review_path = args.review or (_discover_review_path(project) if args.image_input == 'available' else None)
     review=json.loads(review_path.read_text(encoding='utf-8')) if review_path and review_path.is_file() else None
     receipt_path = args.render_receipt or _discover_render_receipt(project)

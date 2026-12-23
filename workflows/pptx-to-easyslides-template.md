@@ -11,6 +11,9 @@ only.
 
 ## Output Contract
 
+Follow [the reusable shell review](reusable-shells.md) for the local semantic
+draft and open-body test. Keep the faithful projection for comparison.
+
 The workflow separates four artifact layers:
 
 - `templates/reference/template_asset_sources/<template_id>/`

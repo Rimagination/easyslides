@@ -12,6 +12,16 @@ description: >
 
 # EasySlides Academic PPTX
 
+For changes to individual pages, groups, text ranges, pictures or table cells
+in an existing PPTX, use [targeted editing](../../workflows/targeted-edit.md).
+Inspect the source first and preview only changed pages.
+
+For new content, use `clarify init --story --density`, adding `--academic` and
+`--offer-recording` when applicable. Confirm the direction and run the density
+planner on ordered visible content before layout or image generation. Keep the
+cover and functional pages separate; compact only body pages. Follow
+[story preflight](../../workflows/story-preflight.md).
+
 For a new PPT on a host with PowerPoint capture, use `clarify init
 --offer-recording` and `clarify next` to ask separately whether to record the
 PowerPoint window as elements appear, before producing slides. State the
@@ -74,9 +84,10 @@ This is required even when the rest of the request is unambiguous.
 
 ## Default native template and design method
 
-Once native editable production is chosen, use the official
-`academic_general` template at `templates/layouts/academic_general/`
-when the user has not specified another template. Ask theme color next, then
+Once native editable production is chosen, offer the scene-aware `visual_style`
+recommendation and alternatives unless the user has already chosen. Recommend
+the official `academic_general` template for ordinary academic reports, but
+do not bind it silently. If that template is selected, ask theme color next, then
 whether to use existing template theme images (the 14 discipline “主题图”)
 or generate a dedicated topic image. Record `theme_image_source`; explain the
 extra time and usage for generation, and skip this question if already answered

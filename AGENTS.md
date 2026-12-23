@@ -20,12 +20,14 @@ The official academic PPT template set is exactly these eight canonical IDs:
 - `nsfc_defense`
 - `thu_speech`
 
-First confirm the production scheme. After the user chooses native editable
-production, select `academic_general` when no other template is specified,
-then confirm the theme color and theme image source (existing template theme
-images or a newly generated topic-specific image), and inspect discipline, presenter,
-presenter institution and date. Ask only for unresolved information; respect
-explicit omissions and user-provided images. Explicit templates take precedence.
+First confirm the production scheme. For new work, offer a scene-aware visual
+style recommendation and alternatives unless the user has already chosen.
+Recommend `academic_general` for ordinary academic reports; do not bind it
+silently. Once it is chosen, confirm the theme color and theme image source
+(existing template theme images or a newly generated topic-specific image),
+and inspect discipline, presenter, presenter institution and date. Ask only
+for unresolved information; respect explicit omissions and user-provided images.
+Explicit templates take precedence.
 Read `references/default-academic-template.md` for this default's working rules.
 
 Only these eight templates may be selected by default for a new deck or template

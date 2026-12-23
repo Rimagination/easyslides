@@ -44,6 +44,12 @@ that select, reorder, and reuse source slides. Apply rebuilds the presentation
 slide list, clones source slide parts, and patches text/table/chart-cache slots
 without entering the SVG pipeline.
 
+Each output slide gets its own copy of the source speaker notes, linked back
+to that slide. Copies share the notes master. Slides without notes stay empty.
+The plan's `notes` field is reserved and does not override source notes.
+Apply rejects duplicate PPTX part names and replaces an existing output only
+after the staged export succeeds.
+
 For edited charts, V1 clones the chart XML per output slide, updates chart
 caches, and clones/synchronizes the embedded workbook part so PowerPoint's chart
 data view follows the visible chart. Reused source slides therefore do not bleed

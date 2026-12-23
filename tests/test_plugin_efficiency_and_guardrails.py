@@ -214,6 +214,14 @@ def test_clarify_amend_allows_post_confirmation_update_with_audit_trail():
     assert validate_clarification_request(amended)["status"] == "pass"
 
 
+def test_academic_build_resolves_confirmed_template():
+    from scripts.academic_build import _resolve_template_dir
+
+    assert _resolve_template_dir({"academic_brief": {"template_id": "defense_topnav"}}, None).name == "defense_topnav"
+    assert _resolve_template_dir({"decisions": {"template_id": "defense_leftnav"}}, None).name == "defense_leftnav"
+    assert _resolve_template_dir({"template_id": "academic_general", "academic_brief": {"template_id": "defense_topnav"}}, None).name == "academic_general"
+
+
 def test_academic_build_one_shot_check_and_export(tmp_path):
     project = tmp_path / "demo_proj"
     project.mkdir()
@@ -282,8 +290,9 @@ def test_render_pptx_png_slides_parser_and_contact_sheet(tmp_path):
     def fake_runner(cmd, **kwargs):
         seen_cmd.extend(cmd)
         idx_arg = cmd[cmd.index("-Slides") + 1]
+        stage = Path(cmd[cmd.index("-OutputDir") + 1])
         for token in idx_arg.split(","):
-            Image.new("RGB", (320, 180), (90, 90, 90)).save(out_dir / f"slide_{int(token):03d}.png", "PNG")
+            Image.new("RGB", (320, 180), (90, 90, 90)).save(stage / f"slide_{int(token):03d}.png", "PNG")
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     report = render_pptx_to_png(
@@ -300,7 +309,7 @@ def test_render_pptx_png_slides_parser_and_contact_sheet(tmp_path):
     assert "-Slides" in seen_cmd
     assert seen_cmd[seen_cmd.index("-Slides") + 1] == "1,3"
     assert report["rendered_slides"] == [1, 3]
-    assert report["files"] == ["slide_001.png", "slide_002.png", "slide_003.png"]
+    assert report["files"] == ["slide_001.png", "slide_003.png"]
     assert hashlib.sha256(untouched.read_bytes()).hexdigest() == untouched_hash
     assert Path(report["contact_sheet"]).is_file()
 
