@@ -65,6 +65,8 @@ class SitePublicAssetsTests(unittest.TestCase):
         home = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
         self.assertIn('href="guide.html#install"', home)
         self.assertIn("https://easyslides.scansci.com/AGENT_INSTALL.md", text)
+        self.assertIn("https://easyslides.scansci.com/AGENT_UPDATE.md", text)
+        self.assertIn('data-copy-target="updatePrompt"', text)
         self.assertIn('href="EasySlides-agent-install.zip"', text)
         self.assertIn('data-copy-target="installCommand"', text)
         self.assertIn("npx --yes --ignore-scripts easyslides@latest install codex", text)

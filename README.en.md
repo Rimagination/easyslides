@@ -14,7 +14,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-53616E?style=flat-square" alt="License: MIT"></a>
 </p>
 
-[Quick install](#get-started) · [Examples](#examples) · [Production paths](#choose-path) · [Templates](#templates) · [Documentation](#docs)
+[Quick install](#get-started) · [Update](#update) · [Examples](#examples) · [Production paths](#choose-path) · [Templates](#templates) · [Documentation](#docs)
 
 </div>
 
@@ -55,6 +55,28 @@ Run only the command for your agent.
 Without npx, download [install.mjs](https://easyslides.scansci.com/install.mjs) and run `node install.mjs bootstrap codex` with Node.js and npm. Substitute your agent for the last argument.
 
 [Agent instructions](AGENT_INSTALL.md) · [Environment and source setup](INSTALL.md)
+
+</details>
+
+<a id="update"></a>
+
+## Update to the latest version
+
+**Already using EasySlides?** Send this prompt to your current agent.
+
+```text
+Use https://raw.githubusercontent.com/Rimagination/easyslides/main/AGENT_UPDATE.md to update EasySlides for this agent to the latest version. Keep my projects and settings and report the versions before and after the update.
+```
+
+Running `install` again keeps the existing version. For quick installs, the updater skips the package download when already current. Start a new chat after `updated` or `up_to_date`.
+
+<details>
+<summary>Update manually or without GitHub access</summary>
+
+- **Quick install** — download the [current installer](https://easyslides.scansci.com/install.mjs) and run `node install.mjs update codex` in the download folder. Substitute `qoder`, `claude` or `agents` for the last argument as needed. The updater backs up the old runtime before switching to the latest stable npm release.
+- **DeepSeek Harness** — fully quit Desktop and run `dsh plugin --profile desktop add easyslides@latest` in a terminal. For Web, replace `desktop` with `web`.
+- **Source, marketplace or manual install** — follow the [original installation channel](AGENT_UPDATE.md#早期安装) and preserve custom changes.
+- **GitHub unavailable** — send the [latest installer ZIP](https://easyslides.scansci.com/EasySlides-agent-install.zip) to your agent and ask it to update EasySlides using the enclosed AGENT_UPDATE.md.
 
 </details>
 

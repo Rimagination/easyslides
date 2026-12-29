@@ -14,7 +14,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-53616E?style=flat-square" alt="License: MIT"></a>
 </p>
 
-[快速安装](#get-started) · [效果展示](#examples) · [制作路线](#choose-path) · [模板与视觉](#templates) · [文档](#docs)
+[快速安装](#get-started) · [更新到最新版](#update) · [效果展示](#examples) · [制作路线](#choose-path) · [模板与视觉](#templates) · [文档](#docs)
 
 </div>
 
@@ -55,6 +55,28 @@ npx --yes --ignore-scripts easyslides@latest install codex
 没有 npx 时，下载 [install.mjs](https://easyslides.scansci.com/install.mjs)，用 Node.js 和 npm 运行 `node install.mjs bootstrap codex`，其他 Agent 替换最后一个参数。
 
 [Agent 安装说明](AGENT_INSTALL.md) · [环境与源码安装](INSTALL.md "full repository and dependencies")
+
+</details>
+
+<a id="update"></a>
+
+## 更新到最新版
+
+**已经装过 EasySlides？** 把这句话发给正在使用的 Agent。
+
+```text
+请按 https://raw.githubusercontent.com/Rimagination/easyslides/main/AGENT_UPDATE.md 把当前 Agent 的 EasySlides 更新到最新版。保留我的项目和配置，告诉我更新前后的版本。
+```
+
+重复运行 `install` 会沿用已安装的版本。快速安装的用户可以让 Agent 直接更新，已是最新版时会跳过下载。看到 `updated` 或 `up_to_date` 后，新开会话即可。
+
+<details>
+<summary>手动更新或打不开 GitHub</summary>
+
+- **之前用过快速安装**，下载[新版安装器](https://easyslides.scansci.com/install.mjs)，在下载目录执行 `node install.mjs update codex`。Qoder、Claude Code、通用 Skills 将最后一个参数换成 `qoder`、`claude`、`agents`。更新器先备份旧版，再切换到 npm 最新稳定版。
+- **DeepSeek Harness** 完全退出桌面版后，在终端运行 `dsh plugin --profile desktop add easyslides@latest`。Web 用户将 `desktop` 换成 `web`。
+- **源码、插件市场或手工安装**，按[原安装方式更新](AGENT_UPDATE.md#早期安装)。有自定义改动时先保留原文件。
+- **打不开 GitHub**，把[新版小安装包](https://easyslides.scansci.com/EasySlides-agent-install.zip)发给 Agent，告诉它“按压缩包里的 AGENT_UPDATE.md 更新 EasySlides”。
 
 </details>
 

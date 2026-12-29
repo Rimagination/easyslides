@@ -1,5 +1,20 @@
 # EasySlides Installation
 
+## Updating an existing installation
+
+For an update, follow [AGENT_UPDATE.md](AGENT_UPDATE.md) for the original
+installation method. For a quick install, download a fresh copy of
+[install.mjs](https://easyslides.scansci.com/install.mjs) and run
+`node install.mjs update codex` in its folder. Use the original target from
+the table below. The npm 1.2.7 CLI only supports installation.
+
+The updater checks npm first. It skips the runtime download when current,
+backs up the previous runtime under `~/.easyslides/` before switching versions
+and verifies the selected plugin or Skill. User Skills share one runtime.
+The native Codex plugin has a separate cache, so run the Codex update for it
+even if you already updated a Skill. Start a new chat after `updated` or
+`up_to_date`.
+
 ## Fast Agent installation
 
 **只安装插件时，仅读取 [AGENT_INSTALL.md](AGENT_INSTALL.md)，按当前宿主执行一次，看到结果即结束。**

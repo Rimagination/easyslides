@@ -50,6 +50,7 @@ class BuildPluginBundleTests(unittest.TestCase):
             self.assertTrue((output / "LICENSE").is_file())
             self.assertTrue((output / "INSTALL.md").is_file())
             self.assertTrue((output / "AGENT_INSTALL.md").is_file())
+            self.assertTrue((output / "AGENT_UPDATE.md").is_file())
             self.assertTrue((output / "scripts/setup_runtime.py").is_file())
             self.assertTrue((output / "templates" / "layouts" / "nsfc_defense" / "layouts.json").is_file())
             self.assertFalse((output / "templates" / "layouts" / "nsfc_purple_semantic").exists())

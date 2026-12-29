@@ -2,6 +2,9 @@
 
 ## Installation-only requests
 
+For “更新 EasySlides” or “update EasySlides”, follow `AGENT_UPDATE.md`.
+An existing installation still needs a version check for an update request.
+
 For “安装 EasySlides” or “install this plugin”, follow only
 `AGENT_INSTALL.md`. Stop on the installer's one-line result. The presentation
 workflow, full doctor, optional tools and development checks are out of scope

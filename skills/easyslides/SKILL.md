@@ -1,7 +1,7 @@
 ---
 name: easyslides
 description: >
-  Use for “安装 EasySlides” or “install EasySlides” as well as presentation tasks.
+  Use for “安装 EasySlides”, “更新 EasySlides”, “install EasySlides” or “update EasySlides” as well as presentation tasks.
   Canonical EasySlides entry point for creating, distilling, editing, reviewing,
   and exporting editable academic PPTX presentations. Use whenever the user
   explicitly says EasySlides/easyslides or asks for PPTX distillation, a
@@ -13,7 +13,9 @@ description: >
 
 # EasySlides Academic PPTX
 
-## 只安装 EasySlides · Installation only
+## 安装或更新 EasySlides · Install or update
+
+用户要求更新或升级时，只按[更新说明](../../AGENT_UPDATE.md)操作。单独拿到此文件时用[在线更新说明](https://easyslides.scansci.com/AGENT_UPDATE.md)。核对并报告更新前后的版本，跳过制稿流程。
 
 用户只要求安装时，在这里结束阅读。若当前宿主已经启用 EasySlides，报告版本和安装方式即可。
 否则只按 [快速安装说明](../../AGENT_INSTALL.md) 操作。单独拿到此文件时可用[在线说明](https://easyslides.scansci.com/AGENT_INSTALL.md)。

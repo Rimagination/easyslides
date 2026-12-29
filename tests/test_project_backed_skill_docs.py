@@ -32,16 +32,21 @@ class ProjectBackedSkillDocsTests(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             first = text.split('<a id="examples">', 1)[0]
             self.assertIn("Rimagination/easyslides/main/AGENT_INSTALL.md", first)
+            self.assertIn("Rimagination/easyslides/main/AGENT_UPDATE.md", first)
+            self.assertIn("node install.mjs update codex", first)
+            self.assertIn("dsh plugin --profile desktop add easyslides@latest", first)
             self.assertIn("EasySlides-agent-install.zip", first)
             self.assertIn("npx --yes --ignore-scripts easyslides@latest install codex", first)
             self.assertIn("node install.mjs bootstrap codex", first)
         for name in ("SKILL.md", "skills/easyslides/SKILL.md"):
             first = (ROOT / name).read_text(encoding="utf-8").split("## Presentation tasks", 1)[0]
             self.assertIn("AGENT_INSTALL.md", first)
+            self.assertIn("AGENT_UPDATE.md", first)
             self.assertIn("already_installed", first)
             self.assertIn("node dsh/install.mjs bootstrap codex", first)
         self.assertTrue((ROOT / "dsh/install.mjs").is_file())
         self.assertTrue((ROOT / "AGENT_INSTALL.md").is_file())
+        self.assertTrue((ROOT / "AGENT_UPDATE.md").is_file())
 
     def test_readme_and_skill_link_architecture_and_install(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

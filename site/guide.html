@@ -477,7 +477,8 @@
       white-space: pre-wrap;
     }
 
-    #installPrompt, #installCommand { overflow-wrap: anywhere; }
+    #installPrompt, #installCommand, #updatePrompt { overflow-wrap: anywhere; }
+    #update { scroll-margin-top: 100px; }
 
     pre code {
       padding: 0;
@@ -655,7 +656,7 @@
     <aside class="toc">
       <strong>使用路径</strong>
       <a href="#start">1. 开始前，只做三件事</a>
-      <a href="#install">2. 安装 EasySlides</a>
+      <a href="#install">2. 安装与更新</a>
       <a href="#templates">3. 指定模板 ID</a>
       <a href="#first-deck">4. 用一句话启动</a>
       <a href="#materials">5. 提供什么材料</a>
@@ -694,7 +695,8 @@
 
         <section id="install">
           <span class="chapter-kicker">Section 02</span>
-          <h2>2. 快速安装 EasySlides</h2>
+          <h2>2. 快速安装与更新 EasySlides</h2>
+          <p>已经装过？<a href="#update">直接复制更新指令</a>。重复安装会保留旧版。</p>
           <p>在 Codex、Qoder 或 Claude Code 中，复制下面这句话发给 Agent。安装需要 Node.js 和 npm，直接使用 npm 发布包，无需克隆仓库。</p>
           <div class="prompt-box">
             <div class="prompt-head">
@@ -714,6 +716,15 @@
           <p><strong>DeepSeek Harness 用户</strong>在「插件 → 添加插件 → npm」输入 <code>easyslides</code> 并启用即可。</p>
           <p>Agent 无法打开链接时，<a href="EasySlides-agent-install.zip" download>下载小安装包</a>发给它，并说“按压缩包里的 AGENT_INSTALL.md 安装 EasySlides”。安装时仍需访问 npm。</p>
           <p>看到 <code>installed</code> 或 <code>already_installed</code> 后，新开会话并上传材料。首次制作时再检查 Python 和预览工具。<a href="https://github.com/Rimagination/easyslides/blob/main/INSTALL.md" target="_blank" rel="noreferrer">查看安装详情</a></p>
+          <h3 id="update">更新到最新版</h3>
+          <div class="prompt-box">
+            <div class="prompt-head">
+              <strong>更新指令</strong>
+              <button class="copy-button" type="button" data-copy-target="updatePrompt">复制</button>
+            </div>
+            <pre><code id="updatePrompt">请按 https://easyslides.scansci.com/AGENT_UPDATE.md 把当前 Agent 的 EasySlides 更新到最新版。保留我的项目和配置，告诉我更新前后的版本。</code></pre>
+          </div>
+          <p>打不开链接时，用上面的新版小安装包，让 Agent 按包里的 AGENT_UPDATE.md 更新。快速安装的用户看到 <code>updated</code> 或 <code>up_to_date</code> 后，新开会话即可。</p>
         </section>
 
         <section id="templates">

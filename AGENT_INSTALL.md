@@ -1,5 +1,7 @@
 # 只安装 EasySlides
 
+用户要求更新或升级时，转到[更新说明](https://easyslides.scansci.com/AGENT_UPDATE.md)。重复安装会保留旧版。
+
 已在当前宿主启用时，直接报告版本和安装方式。只选当前宿主一条路径。
 
 - **DeepSeek Harness** 运行 `dsh plugin --profile desktop add easyslides`。Web 配置用 `web`。按宿主提示启用即可。
