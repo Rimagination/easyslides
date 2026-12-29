@@ -6,7 +6,14 @@
 The prebuilt npm runtime includes the scripts and official templates. Registration
 does not require Python, an Office installation, API credentials or a test deck.
 
-With Node.js and npm, download [install.mjs](https://raw.githubusercontent.com/Rimagination/easyslides/main/dsh/install.mjs)
+Starting with 1.2.7, run one command with Node.js and npm. Replace the last
+argument with `qoder`, `claude`, `agents` or `--skills-dir "<directory>"` when needed.
+
+```sh
+npx --yes --ignore-scripts easyslides@latest install codex
+```
+
+If npx is unavailable, download [install.mjs](https://raw.githubusercontent.com/Rimagination/easyslides/main/dsh/install.mjs)
 into a fresh temporary folder. Run **one** command there. A checkout can use
 `node dsh/install.mjs bootstrap codex` directly.
 
@@ -18,11 +25,6 @@ into a fresh temporary folder. Run **one** command there. A checkout can use
 | Shared Agent Skills | `node install.mjs bootstrap agents` | Skill in `~/.agents/skills` |
 | Custom | `node install.mjs bootstrap --skills-dir "<directory>"` | Skill in the specified directory |
 | DeepSeek Harness | `dsh plugin --profile desktop add easyslides` | DSH plugin |
-
-For npm releases that include the `easyslides` executable, the equivalent single
-command is `npx --yes --ignore-scripts easyslides@latest install codex` (substitute
-the target above). Older releases lack the executable. The standalone installer
-works with those packages too. Use the existing npm registry configuration.
 
 The installer keeps a physical runtime in `~/.easyslides/agent`. It uses Codex's
 own local marketplace commands to register and verify `easyslides@easyslides-npm`.
@@ -59,7 +61,7 @@ Neither result calls for reinstalling the plugin.
 ## Qoder native ZIP (alternative)
 
 Use `python scripts/build_qoder_plugin.py` to create
-`build/easyslides-qoder-1.2.6.zip`. In Qoder, choose Plugins → Add plugin → Upload
+`build/easyslides-qoder-1.2.7.zip`. In Qoder, choose Plugins → Add plugin → Upload
 Plugin and select this ZIP. Upload installs to the current device; a public
 listing requires submission through Qoder's **My publications** page and review.
 See [Qoder setup](references/qoder.md) and
@@ -104,7 +106,7 @@ npm install --ignore-scripts
 npm test
 python -m pytest tests/test_build_plugin_bundle.py tests/test_npm_package.py -q
 npm pack --pack-destination build
-dsh plugin --profile easyslides-test add ./build/easyslides-1.2.6.tgz
+dsh plugin --profile easyslides-test add ./build/easyslides-1.2.7.tgz
 ```
 
 `npm pack` rebuilds a privacy-safe `runtime/` using the existing bundle builder;

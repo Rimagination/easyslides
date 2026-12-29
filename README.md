@@ -28,6 +28,12 @@
 请帮我安装这个插件：EasySlides。按 https://raw.githubusercontent.com/Rimagination/easyslides/main/AGENT_INSTALL.md 给当前 Agent 快速安装，装好后告诉我版本和安装方式就行。
 ```
 
+**Codex 用户**也可以直接在终端运行这一条命令。
+
+```sh
+npx --yes --ignore-scripts easyslides@latest install codex
+```
+
 **DeepSeek Harness 用户**，在「插件 → 添加插件 → npm」输入 `easyslides` 并启用，或运行 `dsh plugin --profile desktop add easyslides`。
 
 快速安装需要 Node.js 和 npm。Agent 直接使用 npm 发布包，无需克隆仓库。Codex 优先注册原生插件，缺少插件命令时使用用户级 Skill。**看到 `installed` 或 `already_installed` 就可以新开会话。** Python 和预览工具留到首次制作时检查。
@@ -37,14 +43,16 @@
 <details>
 <summary>自己运行安装命令</summary>
 
-下载 [install.mjs](https://easyslides.scansci.com/install.mjs)，在文件所在目录只运行对应的一条命令。
+在终端只运行当前 Agent 对应的一条命令。
 
 | 使用的 Agent | 命令 |
 | --- | --- |
-| Codex | `node install.mjs bootstrap codex` |
-| Qoder | `node install.mjs bootstrap qoder` |
-| Claude Code | `node install.mjs bootstrap claude` |
-| 通用 Agent Skills | `node install.mjs bootstrap agents` |
+| Codex | `npx --yes --ignore-scripts easyslides@latest install codex` |
+| Qoder | `npx --yes --ignore-scripts easyslides@latest install qoder` |
+| Claude Code | `npx --yes --ignore-scripts easyslides@latest install claude` |
+| 通用 Agent Skills | `npx --yes --ignore-scripts easyslides@latest install agents` |
+
+没有 npx 时，下载 [install.mjs](https://easyslides.scansci.com/install.mjs)，用 Node.js 和 npm 运行 `node install.mjs bootstrap codex`，其他 Agent 替换最后一个参数。
 
 [Agent 安装说明](AGENT_INSTALL.md) · [环境与源码安装](INSTALL.md "full repository and dependencies")
 

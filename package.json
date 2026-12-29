@@ -1,7 +1,7 @@
 {
   "name": "easyslides",
-  "version": "1.2.6",
-  "description": "Editable academic presentations, native templates and PPTX distillation for DeepSeek Harness.",
+  "version": "1.2.7",
+  "description": "Install EasySlides for Codex, Qoder and Claude Code, or use it in DeepSeek Harness to create and edit academic presentations.",
   "main": "./dsh/index.mjs",
   "bin": {
     "easyslides": "dsh/install.mjs"

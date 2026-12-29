@@ -66,6 +66,8 @@ class SitePublicAssetsTests(unittest.TestCase):
         self.assertIn('href="guide.html#install"', home)
         self.assertIn("https://easyslides.scansci.com/AGENT_INSTALL.md", text)
         self.assertIn('href="EasySlides-agent-install.zip"', text)
+        self.assertIn('data-copy-target="installCommand"', text)
+        self.assertIn("npx --yes --ignore-scripts easyslides@latest install codex", text)
         self.assertIn("Rimagination/easyslides", text)
         self.assertIn("如果时长、模板或内容重点仍不明确，请先问我并给出选项", text)
         self.assertIn("从参考 PPT 蒸馏模板", text)

@@ -477,7 +477,7 @@
       white-space: pre-wrap;
     }
 
-    #installPrompt { overflow-wrap: anywhere; }
+    #installPrompt, #installCommand { overflow-wrap: anywhere; }
 
     pre code {
       padding: 0;
@@ -702,6 +702,14 @@
               <button class="copy-button" type="button" data-copy-target="installPrompt">复制</button>
             </div>
             <pre><code id="installPrompt">请帮我安装这个插件：EasySlides。按 https://easyslides.scansci.com/AGENT_INSTALL.md 给当前 Agent 快速安装，装好后告诉我版本和安装方式就行。</code></pre>
+          </div>
+          <p><strong>Codex 用户</strong>也可以在终端直接运行下面这条命令。Qoder 和 Claude Code 用户将最后一个参数分别换成 <code>qoder</code> 和 <code>claude</code>。</p>
+          <div class="prompt-box">
+            <div class="prompt-head">
+              <strong>Codex 终端命令</strong>
+              <button class="copy-button" type="button" data-copy-target="installCommand">复制</button>
+            </div>
+            <pre><code id="installCommand">npx --yes --ignore-scripts easyslides@latest install codex</code></pre>
           </div>
           <p><strong>DeepSeek Harness 用户</strong>在「插件 → 添加插件 → npm」输入 <code>easyslides</code> 并启用即可。</p>
           <p>Agent 无法打开链接时，<a href="EasySlides-agent-install.zip" download>下载小安装包</a>发给它，并说“按压缩包里的 AGENT_INSTALL.md 安装 EasySlides”。安装时仍需访问 npm。</p>

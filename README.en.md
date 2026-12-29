@@ -28,6 +28,12 @@
 Install EasySlides for this agent using https://raw.githubusercontent.com/Rimagination/easyslides/main/AGENT_INSTALL.md and stop after reporting the installed version and mode.
 ```
 
+**Codex users** can also run this command directly in a terminal.
+
+```sh
+npx --yes --ignore-scripts easyslides@latest install codex
+```
+
 **DeepSeek Harness** users can add `easyslides` in Plugins → Add Plugin → npm and enable it, or run `dsh plugin --profile desktop add easyslides`.
 
 Quick installation uses Node.js and npm to fetch the prebuilt release. No clone is needed. Codex uses its native plugin commands when available and falls back to a user Skill when they are missing. **After `installed` or `already_installed`, start a new chat.** Python and preview tools are checked when you first make slides.
@@ -37,14 +43,16 @@ If GitHub is unreachable, [download the small installer ZIP](https://easyslides.
 <details>
 <summary>Install from the terminal</summary>
 
-Download [install.mjs](https://easyslides.scansci.com/install.mjs). In its directory, run only the command for your agent.
+Run only the command for your agent.
 
 | Agent | Command |
 | --- | --- |
-| Codex | `node install.mjs bootstrap codex` |
-| Qoder | `node install.mjs bootstrap qoder` |
-| Claude Code | `node install.mjs bootstrap claude` |
-| Shared Agent Skills | `node install.mjs bootstrap agents` |
+| Codex | `npx --yes --ignore-scripts easyslides@latest install codex` |
+| Qoder | `npx --yes --ignore-scripts easyslides@latest install qoder` |
+| Claude Code | `npx --yes --ignore-scripts easyslides@latest install claude` |
+| Shared Agent Skills | `npx --yes --ignore-scripts easyslides@latest install agents` |
+
+Without npx, download [install.mjs](https://easyslides.scansci.com/install.mjs) and run `node install.mjs bootstrap codex` with Node.js and npm. Substitute your agent for the last argument.
 
 [Agent instructions](AGENT_INSTALL.md) · [Environment and source setup](INSTALL.md)
 

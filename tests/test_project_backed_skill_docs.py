@@ -33,6 +33,7 @@ class ProjectBackedSkillDocsTests(unittest.TestCase):
             first = text.split('<a id="examples">', 1)[0]
             self.assertIn("Rimagination/easyslides/main/AGENT_INSTALL.md", first)
             self.assertIn("EasySlides-agent-install.zip", first)
+            self.assertIn("npx --yes --ignore-scripts easyslides@latest install codex", first)
             self.assertIn("node install.mjs bootstrap codex", first)
         for name in ("SKILL.md", "skills/easyslides/SKILL.md"):
             first = (ROOT / name).read_text(encoding="utf-8").split("## Presentation tasks", 1)[0]
