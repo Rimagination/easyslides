@@ -16,16 +16,17 @@ The default native template is `academic_general`; the package includes eight
 official native templates, fourteen discipline theme images and thirteen
 image-reference styles. It also supports editing and source-PPTX distillation.
 
-Keep generated work outside the installed plugin directory. With Qoder's shell
-tool, locate Python 3.10+ and run:
+Installation ends after registration. On first production use, keep generated
+work outside the installed plugin directory. With Qoder's shell tool, locate
+Python 3.10+ and run:
 
 ```sh
-python "<plugin-root>/scripts/easyslides.py" doctor --json
+python "<runtime>/scripts/setup_runtime.py" --workspace "<user-workspace>"
 ```
 
-If dependencies are missing, explain the setup and create a workspace-local
-`.easyslides-venv`. Install `"<plugin-root>/requirements.txt"` using that
-environment's Python, following the host's permission controls. Do not modify
+Add `--pdf` for PDF input or PDF previews without pdftoppm.
+Use the returned interpreter for `"<runtime>/scripts/easyslides.py" doctor --json`
+and production commands. Follow the host's permission controls. Do not modify
 global Python packages. The ZIP has no install hook and does not install Python,
 PowerPoint, LibreOffice or image-generation tools.
 

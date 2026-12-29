@@ -1,6 +1,7 @@
 ---
 name: easyslides
 description: >
+  Use for “安装 EasySlides” or “install EasySlides” as well as presentation tasks.
   Use EasySlides to create, distill, edit, review, and export editable academic
   PPTX presentations, including 蒸馏PPT、提取模板、复用模板和答辩PPT。
   Integrates SVG-to-DrawingML pipeline, XML editing, and academic design templates.
@@ -10,13 +11,26 @@ description: >
 
 # Academic PPTX Skill
 
+## 只安装 EasySlides · Installation only
+
+用户只要求安装时，在这里结束阅读。若当前宿主已经启用 EasySlides，报告版本和安装方式即可。
+否则只按 [快速安装说明](AGENT_INSTALL.md) 操作。单独拿到此文件时可用[在线说明](https://easyslides.scansci.com/AGENT_INSTALL.md)。
+
+- Codex、Qoder、Claude Code 使用 npm 发布包，在仓库根目录运行 `node dsh/install.mjs bootstrap codex`，按宿主将最后一个参数替换为 `qoder` 或 `claude`。只有安装器文件时运行 `node install.mjs bootstrap <目标>`。
+- DeepSeek Harness 使用 `dsh plugin --profile desktop add easyslides`。
+- 收到 `installed` 或 `already_installed` 后停止。失败时报告原因，保留已有文件。不要克隆仓库、安装 Python 依赖、运行 doctor、检查渲染器或启动制稿流程。
+
+## Presentation tasks
+
 > Generate and edit academic/research PPTX presentations with native editable DrawingML shapes.
 
 EasySlides is a **project-backed skill**. This file is the agent entrypoint and
-task router; real deck generation depends on the full repository: `scripts/`,
-`workflows/`, `templates/`, `references/`, tests, and local runtime
-dependencies. Installing only `SKILL.md` is enough for routing guidance, but
-not enough to generate or validate PPTX files.
+task router. Real deck generation uses the packaged runtime or the repository's
+`scripts/`, `workflows/`, `templates/`, `references/` and local Python dependencies.
+On first production use, run `python "<runtime>/scripts/setup_runtime.py" --workspace "<project-workspace>"`
+once with Python 3.10+ and use the returned interpreter. Add `--pdf` for PDF
+input or PDF previews without pdftoppm. Keep the installed package
+read-only. Check rendering and visual review separately before delivery.
 
 Read `ARCHITECTURE.md` for the layer model and capability paths. Read
 `INSTALL.md` for minimal skill, full local runtime, and developer installation

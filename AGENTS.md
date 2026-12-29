@@ -1,5 +1,12 @@
 # EasySlides project rules
 
+## Installation-only requests
+
+For “安装 EasySlides” or “install this plugin”, follow only
+`AGENT_INSTALL.md`. Stop on the installer's one-line result. The presentation
+workflow, full doctor, optional tools and development checks are out of scope
+until the user asks to create a deck or work on the project.
+
 ## Production rules at kickoff (mandatory)
 
 For new or substantially redesigned academic and teaching decks, record the

@@ -1,6 +1,7 @@
 ---
 name: easyslides
 description: >
+  Use for “安装 EasySlides” or “install EasySlides” as well as presentation tasks.
   Canonical EasySlides entry point for creating, distilling, editing, reviewing,
   and exporting editable academic PPTX presentations. Use whenever the user
   explicitly says EasySlides/easyslides or asks for PPTX distillation, a
@@ -11,6 +12,22 @@ description: >
 ---
 
 # EasySlides Academic PPTX
+
+## 只安装 EasySlides · Installation only
+
+用户只要求安装时，在这里结束阅读。若当前宿主已经启用 EasySlides，报告版本和安装方式即可。
+否则只按 [快速安装说明](../../AGENT_INSTALL.md) 操作。单独拿到此文件时可用[在线说明](https://easyslides.scansci.com/AGENT_INSTALL.md)。
+
+- Codex、Qoder、Claude Code 使用 npm 发布包，在仓库根目录运行 `node dsh/install.mjs bootstrap codex`，按宿主将最后一个参数替换为 `qoder` 或 `claude`。只有安装器文件时运行 `node install.mjs bootstrap <目标>`。
+- DeepSeek Harness 使用 `dsh plugin --profile desktop add easyslides`。
+- 收到 `installed` 或 `already_installed` 后停止。失败时报告原因，保留已有文件。不要克隆仓库、安装 Python 依赖、运行 doctor、检查渲染器或启动制稿流程。
+
+## Presentation tasks
+
+**First presentation task** — Run `python "<runtime>/scripts/setup_runtime.py" --workspace "<project-workspace>"`
+with Python 3.10+ and use the returned Python. Add `--pdf` for PDF input or
+PDF previews without pdftoppm. Follow host permissions. Set up
+optional tools only when the chosen task needs them.
 
 For changes to individual pages, groups, text ranges, pictures or table cells
 in an existing PPTX, use [targeted editing](../../workflows/targeted-edit.md).

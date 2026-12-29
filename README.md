@@ -14,9 +14,41 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-53616E?style=flat-square" alt="License: MIT"></a>
 </p>
 
-[效果展示](#examples) · [快速开始](#get-started) · [制作路线](#choose-path) · [模板与视觉](#templates) · [文档](#docs)
+[快速安装](#get-started) · [效果展示](#examples) · [制作路线](#choose-path) · [模板与视觉](#templates) · [文档](#docs)
 
 </div>
+
+<a id="get-started"></a>
+
+## 快速安装
+
+**Codex、Qoder、Claude Code 等用户**，复制下面这句话发给正在使用的 Agent。
+
+```text
+请帮我安装这个插件：EasySlides。按 https://raw.githubusercontent.com/Rimagination/easyslides/main/AGENT_INSTALL.md 给当前 Agent 快速安装，装好后告诉我版本和安装方式就行。
+```
+
+**DeepSeek Harness 用户**，在「插件 → 添加插件 → npm」输入 `easyslides` 并启用，或运行 `dsh plugin --profile desktop add easyslides`。
+
+快速安装需要 Node.js 和 npm。Agent 直接使用 npm 发布包，无需克隆仓库。Codex 优先注册原生插件，缺少插件命令时使用用户级 Skill。**看到 `installed` 或 `already_installed` 就可以新开会话。** Python 和预览工具留到首次制作时检查。
+
+**打不开 GitHub？** [下载小安装包](https://easyslides.scansci.com/EasySlides-agent-install.zip) 发给 Agent，告诉它“按压缩包里的 AGENT_INSTALL.md 安装 EasySlides”。安装时仍需访问 npm。
+
+<details>
+<summary>自己运行安装命令</summary>
+
+下载 [install.mjs](https://easyslides.scansci.com/install.mjs)，在文件所在目录只运行对应的一条命令。
+
+| 使用的 Agent | 命令 |
+| --- | --- |
+| Codex | `node install.mjs bootstrap codex` |
+| Qoder | `node install.mjs bootstrap qoder` |
+| Claude Code | `node install.mjs bootstrap claude` |
+| 通用 Agent Skills | `node install.mjs bootstrap agents` |
+
+[Agent 安装说明](AGENT_INSTALL.md) · [环境与源码安装](INSTALL.md "full repository and dependencies")
+
+</details>
 
 ---
 
@@ -38,25 +70,9 @@
 
 [浏览更多成稿](https://easyslides.scansci.com/) · [更新记录](CHANGELOG.md)
 
-<a id="get-started"></a>
-
-## 快速开始
-
-生成真实 PPTX 需要[完整仓库和依赖](INSTALL.md "full repository and dependencies")，包括 Python 3.10+。渲染预览需要 PowerPoint 或 LibreOffice。提取论文原图需要 MinerU Precision 或 PDFFigures2。使用云端服务前，确认论文和资料可以交给该服务处理。
-
-**DeepSeek Harness**：在「插件 → 添加插件 → npm」输入 `easyslides`，或运行：
-
-```sh
-dsh plugin --profile desktop add easyslides
-```
-
-**其他 Agent（Codex、Qoder 等）**：直接发送提示词（本地部署见 [INSTALL.md](INSTALL.md)）：
-
-```text
-帮我安装这个插件: https://github.com/Rimagination/easyslides
-```
-
 ### 第一次用，先试一页
+
+制作 PPTX 需要 Python 3.10+ 和[运行依赖](INSTALL.md)。渲染预览需要 PowerPoint 或 LibreOffice。提取论文原图需要 MinerU Precision 或 PDFFigures2。使用云端服务前，确认论文和资料可以交给该服务处理。
 
 附上有图 2 的论文 PDF，把下面这句话交给已安装插件的 Agent。
 

@@ -3,6 +3,9 @@
   "version": "1.2.6",
   "description": "Editable academic presentations, native templates and PPTX distillation for DeepSeek Harness.",
   "main": "./dsh/index.mjs",
+  "bin": {
+    "easyslides": "dsh/install.mjs"
+  },
   "exports": {
     ".": "./dsh/index.mjs",
     "./package.json": "./package.json"
@@ -14,7 +17,7 @@
   "scripts": {
     "build": "node scripts/build-npm.mjs",
     "prepack": "npm run build",
-    "test": "node --test tests/dsh_plugin.test.mjs"
+    "test": "node --test tests/dsh_plugin.test.mjs tests/agent_install.test.mjs"
   },
   "engines": {
     "node": ">=24.9.0",

@@ -17,6 +17,8 @@ class NpmPackageTests(unittest.TestCase):
         self.assertEqual(package['name'], 'easyslides')
         self.assertEqual(package['version'], codex['version'])
         self.assertEqual(package['files'], ['dsh/', 'runtime/'])
+        self.assertEqual(package['bin'], {'easyslides': 'dsh/install.mjs'})
+        self.assertTrue((ROOT / package['bin']['easyslides']).read_bytes().startswith(b'#!/usr/bin/env node\n'))
         self.assertEqual(package['dsh']['bundle']['patch'], './dsh/cordis.patch.yml')
         self.assertTrue((ROOT / package['main']).is_file())
         self.assertFalse(set(package['scripts']) & {'install', 'postinstall', 'preinstall', 'prepare'})

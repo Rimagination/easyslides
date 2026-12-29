@@ -1,10 +1,62 @@
 # EasySlides Installation
 
-EasySlides uses project-backed skills for its supported hosts. The entrypoint is useful for
-agent routing, but the actual PPTX generation and QA capabilities require this
-repository and its local runtime.
+## Fast Agent installation
 
-## Qoder
+**只安装插件时，仅读取 [AGENT_INSTALL.md](AGENT_INSTALL.md)，按当前宿主执行一次，看到结果即结束。**
+The prebuilt npm runtime includes the scripts and official templates. Registration
+does not require Python, an Office installation, API credentials or a test deck.
+
+With Node.js and npm, download [install.mjs](https://raw.githubusercontent.com/Rimagination/easyslides/main/dsh/install.mjs)
+into a fresh temporary folder. Run **one** command there. A checkout can use
+`node dsh/install.mjs bootstrap codex` directly.
+
+| Host | Standalone command | Result |
+| --- | --- | --- |
+| Codex | `node install.mjs bootstrap codex` | Native plugin if the CLI supports it, otherwise a user Skill |
+| Qoder | `node install.mjs bootstrap qoder` | Skill in `~/.qoder/skills` |
+| Claude Code | `node install.mjs bootstrap claude` | Skill in `~/.claude/skills` |
+| Shared Agent Skills | `node install.mjs bootstrap agents` | Skill in `~/.agents/skills` |
+| Custom | `node install.mjs bootstrap --skills-dir "<directory>"` | Skill in the specified directory |
+| DeepSeek Harness | `dsh plugin --profile desktop add easyslides` | DSH plugin |
+
+For npm releases that include the `easyslides` executable, the equivalent single
+command is `npx --yes --ignore-scripts easyslides@latest install codex` (substitute
+the target above). Older releases lack the executable. The standalone installer
+works with those packages too. Use the existing npm registry configuration.
+
+The installer keeps a physical runtime in `~/.easyslides/agent`. It uses Codex's
+own local marketplace commands to register and verify `easyslides@easyslides-npm`.
+Skill mode creates one entry pointing at the persistent runtime. It leaves the
+other skills available inside that runtime. Repeating an installation reuses
+the installed version. This command does not upgrade or overwrite existing
+installations. An unknown or disabled entry requires attention.
+
+Stop on `installed` or `already_installed`. Start a new conversation to use the
+plugin. Report a failure once with its cause. Do not try a source build or
+install system software as a fallback.
+
+### First presentation only
+
+With Python 3.10+ run this from a writable presentation workspace, outside
+the plugin. Use the interpreter returned by the command for subsequent scripts.
+
+```sh
+python "<runtime>/scripts/setup_runtime.py" --workspace .
+```
+
+It checks imports and a small in-memory PPTX round trip, reuses a working
+interpreter, or installs the native PPTX subset into a local
+`.easyslides-venv` using uv if available or pip. Add `--pdf` for PDF input or
+for previews that convert PDF without pdftoppm. This can be added later to the
+same environment. New PDF installs use the PyMuPDF 1.x document API to avoid
+downloading the layout model runtime. Optional input formats,
+remote image SDKs and audio tools are separate. Older packages without this
+helper can use the dependency instructions in their own INSTALL.md.
+Use `doctor` for production capabilities. A missing renderer can block a
+reviewed delivery, and `needs_verification` requires review at production time.
+Neither result calls for reinstalling the plugin.
+
+## Qoder native ZIP (alternative)
 
 Use `python scripts/build_qoder_plugin.py` to create
 `build/easyslides-qoder-1.2.6.zip`. In Qoder, choose Plugins → Add plugin → Upload
@@ -91,16 +143,15 @@ This level is documentation-only.
 
 ### Level 2: Full Local Runtime
 
-Recommended for normal users who want real decks.
-
-Install or clone the whole repository:
+For source development or explicitly requested full dependencies, use a
+checkout or a complete portable bundle. Regular Agent installs already include
+the packaged runtime. For a new source checkout:
 
 ```powershell
-git clone https://github.com/Rimagination/easyslides.git
+git clone --depth 1 https://github.com/Rimagination/easyslides.git
 cd easyslides
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
@@ -120,8 +171,6 @@ Capabilities:
 - Reuse templates, page recipes, cards, icons, and chart modules.
 - Run text, structure, asset, render, and visual QA gates.
 - Run slide-image reconstruction projects.
-
-This is the default installation mode.
 
 Python 3.10 or newer is required. On macOS/Linux activate the environment with
 `source .venv/bin/activate`. On Windows, requirements include the PowerPoint COM
@@ -295,13 +344,8 @@ being installed:
 - Installing the full repository installs the runtime.
 - Real PPTX generation requires the repository runtime or its complete portable bundle.
 
-Recommended wording:
-
-```text
-EasySlides is a project-backed skill. Install the skill entrypoint for routing,
-but install the full EasySlides repository for PPTX generation, template reuse,
-slide-image reconstruction, and QA gates.
-```
+EasySlides is a project-backed skill. A prebuilt npm runtime contains the
+project files needed for PPTX work.
 
 ## Environment And Secrets
 

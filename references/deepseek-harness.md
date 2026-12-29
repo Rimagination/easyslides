@@ -11,12 +11,13 @@ Codex and ZCode.
 
 - Keep package files read-only. Create presentations and environments in the
   user's working directory, outside the npm package and `node_modules`.
-- Check Python 3.10+ and run `python "<runtime>/scripts/easyslides.py" doctor --json`
-  using the host's available shell tool. Use `python3` on systems where that is
-  the executable name. If dependencies are missing, create a workspace-local
-  `.easyslides-venv`, install `"<runtime>/requirements.txt"` there, then run the
-  scripts with that environment's Python. Explain this first-use setup; follow
-  the host's existing permission controls. Do not change global Python packages.
+- Installation ends when DSH enables the bundle. On first production use, run
+  `python "<runtime>/scripts/setup_runtime.py" --workspace "<user-workspace>"`
+  with Python 3.10+ through the host shell. Add `--pdf` for PDF input or PDF
+  previews without pdftoppm. Use the returned interpreter for
+  `"<runtime>/scripts/easyslides.py" doctor --json` and subsequent production
+  commands. Follow the host's permission controls. Missing rendering or image
+  capabilities require task-specific checks, never another plugin install.
 - Inspect the doctor's runtime root and same-named user skill. A user-level
   `~/.agents/skills/easyslides` can shadow the npm provider; upgrading npm alone
   then does not update the loaded instructions. Use the absolute runtime from

@@ -3,6 +3,11 @@
 EasySlides uses thin host adapters around one shared presentation workflow and
 Python runtime.
 
+For installation only, use [the short Agent guide](AGENT_INSTALL.md).
+The explicit npm CLI in `dsh/install.mjs` registers the packaged runtime with
+Codex or writes a user-level skill for other hosts. Installing the npm package
+alone does not run the CLI.
+
 ## Qoder Plugin
 
 `.qoder-plugin/plugin.json` declares the plugin-local skills and the existing

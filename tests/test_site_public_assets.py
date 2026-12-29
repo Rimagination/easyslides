@@ -62,6 +62,10 @@ class SitePublicAssetsTests(unittest.TestCase):
 
         self.assertIn("你不需要学代码", text)
         self.assertIn("请帮我安装这个插件：", text)
+        home = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="guide.html#install"', home)
+        self.assertIn("https://easyslides.scansci.com/AGENT_INSTALL.md", text)
+        self.assertIn('href="EasySlides-agent-install.zip"', text)
         self.assertIn("Rimagination/easyslides", text)
         self.assertIn("如果时长、模板或内容重点仍不明确，请先问我并给出选项", text)
         self.assertIn("从参考 PPT 蒸馏模板", text)

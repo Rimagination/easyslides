@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - site/**
+      - dsh/install.mjs
+      - AGENT_INSTALL.md
       - templates/image_references/**
       - scripts/build_image_reference_site.py
       - .github/workflows/publish-site.yml
@@ -35,6 +37,11 @@ jobs:
 
       - name: Build image-reference gallery assets
         run: python3 scripts/build_image_reference_site.py
+
+      - name: Include the standalone Agent installer
+        run: |
+          cp dsh/install.mjs AGENT_INSTALL.md site/
+          python3 -m zipfile -c site/EasySlides-agent-install.zip AGENT_INSTALL.md dsh/install.mjs LICENSE
 
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v5

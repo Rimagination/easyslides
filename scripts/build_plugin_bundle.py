@@ -25,6 +25,7 @@ ROOT_FILES = (
     "README.md",
     "requirements.txt",
     "INSTALL.md",
+    "AGENT_INSTALL.md",
     "CHANGELOG.md",
     "LICENSE",
 )

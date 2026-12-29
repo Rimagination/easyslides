@@ -17,6 +17,7 @@ __pycache__/
 .coverage
 htmlcov/
 .venv/
+.easyslides-venv/
 venv/
 
 # Local editor and OS state

@@ -477,6 +477,8 @@
       white-space: pre-wrap;
     }
 
+    #installPrompt { overflow-wrap: anywhere; }
+
     pre code {
       padding: 0;
       color: inherit;
@@ -692,17 +694,18 @@
 
         <section id="install">
           <span class="chapter-kicker">Section 02</span>
-          <h2>2. 安装一次，然后只用自然语言交互</h2>
-          <p>在 Codex 或支持安装插件的 AI Agent 中，把下面这句话发出去即可。安装完成后，不需要进入项目目录，也不需要手动运行命令。</p>
+          <h2>2. 快速安装 EasySlides</h2>
+          <p>在 Codex、Qoder 或 Claude Code 中，复制下面这句话发给 Agent。安装需要 Node.js 和 npm，直接使用 npm 发布包，无需克隆仓库。</p>
           <div class="prompt-box">
             <div class="prompt-head">
               <strong>安装指令</strong>
               <button class="copy-button" type="button" data-copy-target="installPrompt">复制</button>
             </div>
-            <pre><code id="installPrompt">请帮我安装这个插件：
-Rimagination/easyslides</code></pre>
+            <pre><code id="installPrompt">请帮我安装这个插件：EasySlides。按 https://easyslides.scansci.com/AGENT_INSTALL.md 给当前 Agent 快速安装，装好后告诉我版本和安装方式就行。</code></pre>
           </div>
-          <p>Agent 完成安装后，你可以直接上传材料并开始描述任务。需要了解项目背景或查看开源仓库时，再访问 <a href="https://github.com/Rimagination/easyslides" target="_blank" rel="noreferrer">Rimagination/easyslides</a>。</p>
+          <p><strong>DeepSeek Harness 用户</strong>在「插件 → 添加插件 → npm」输入 <code>easyslides</code> 并启用即可。</p>
+          <p>Agent 无法打开链接时，<a href="EasySlides-agent-install.zip" download>下载小安装包</a>发给它，并说“按压缩包里的 AGENT_INSTALL.md 安装 EasySlides”。安装时仍需访问 npm。</p>
+          <p>看到 <code>installed</code> 或 <code>already_installed</code> 后，新开会话并上传材料。首次制作时再检查 Python 和预览工具。<a href="https://github.com/Rimagination/easyslides/blob/main/INSTALL.md" target="_blank" rel="noreferrer">查看安装详情</a></p>
         </section>
 
         <section id="templates">

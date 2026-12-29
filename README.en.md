@@ -14,9 +14,41 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-53616E?style=flat-square" alt="License: MIT"></a>
 </p>
 
-[Examples](#examples) · [Quick start](#get-started) · [Production paths](#choose-path) · [Templates](#templates) · [Documentation](#docs)
+[Quick install](#get-started) · [Examples](#examples) · [Production paths](#choose-path) · [Templates](#templates) · [Documentation](#docs)
 
 </div>
+
+<a id="get-started"></a>
+
+## Quick install
+
+**Using Codex, Qoder, Claude Code or another agent?** Copy this prompt into your agent.
+
+```text
+Install EasySlides for this agent using https://raw.githubusercontent.com/Rimagination/easyslides/main/AGENT_INSTALL.md and stop after reporting the installed version and mode.
+```
+
+**DeepSeek Harness** users can add `easyslides` in Plugins → Add Plugin → npm and enable it, or run `dsh plugin --profile desktop add easyslides`.
+
+Quick installation uses Node.js and npm to fetch the prebuilt release. No clone is needed. Codex uses its native plugin commands when available and falls back to a user Skill when they are missing. **After `installed` or `already_installed`, start a new chat.** Python and preview tools are checked when you first make slides.
+
+If GitHub is unreachable, [download the small installer ZIP](https://easyslides.scansci.com/EasySlides-agent-install.zip) and ask your agent to follow the enclosed AGENT_INSTALL.md. Installation still requires npm access.
+
+<details>
+<summary>Install from the terminal</summary>
+
+Download [install.mjs](https://easyslides.scansci.com/install.mjs). In its directory, run only the command for your agent.
+
+| Agent | Command |
+| --- | --- |
+| Codex | `node install.mjs bootstrap codex` |
+| Qoder | `node install.mjs bootstrap qoder` |
+| Claude Code | `node install.mjs bootstrap claude` |
+| Shared Agent Skills | `node install.mjs bootstrap agents` |
+
+[Agent instructions](AGENT_INSTALL.md) · [Environment and source setup](INSTALL.md)
+
+</details>
 
 ---
 
@@ -38,25 +70,9 @@
 
 [Browse the showcase](https://easyslides.scansci.com/) · [Changelog](CHANGELOG.md)
 
-<a id="get-started"></a>
-
-## Quick start
-
-Generating PPTX files requires the [full repository and dependencies](INSTALL.md), including Python 3.10+. Use PowerPoint or LibreOffice for rendered previews and MinerU Precision or PDFFigures2 for extracting paper figures. Check whether your material can be processed by a cloud service before using it.
-
-**DeepSeek Harness.** In Plugins → Add Plugin → npm, enter `easyslides`. Alternatively, run the following command.
-
-```sh
-dsh plugin --profile desktop add easyslides
-```
-
-**Codex, Qoder and other agents.** Send this prompt, or follow the [local setup guide](INSTALL.md).
-
-```text
-Install the EasySlides plugin from https://github.com/Rimagination/easyslides
-```
-
 ### Try one slide first
+
+Creating a deck requires Python 3.10+ and the [runtime dependencies](INSTALL.md). Use PowerPoint or LibreOffice for rendered previews and MinerU Precision or PDFFigures2 for extracting paper figures. Check whether your material can be processed by a cloud service before using it.
 
 Attach a PDF containing a Figure 2 and ask the agent to create a single slide.
 
